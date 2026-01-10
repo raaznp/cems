@@ -1,5 +1,7 @@
 # Community Event System
 
+Community Event Management System in Blazor framework as the project of CET254 - Advanced Programming - ISMT College, affiliated via Sunderland University, UK.
+
 A Blazor Web App for managing community events, blogs, and participants.
 
 ## Project Structure
