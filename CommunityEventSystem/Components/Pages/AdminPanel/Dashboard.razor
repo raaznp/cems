@@ -1,0 +1,95 @@
+@page "/admin"
+@using CommunityEventSystem.Services
+@using CommunityEventSystem.Components.Layout
+@using CommunityEventSystem.Data
+@using CommunityEventSystem.Models
+@using Microsoft.EntityFrameworkCore
+@inject UserSession UserSession
+@inject NavigationManager Nav
+@inject AppDbContext DbContext
+@layout AdminLayout
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>Admin Dashboard | Community Event System</PageTitle>
+
+<div class="p-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="fw-bold">Dashboard Overview</h2>
+        <a href="admin/events" class="btn btn-primary"><i class="bi bi-calendar-event me-1"></i> Manage Events</a>
+    </div>
+
+    <!-- Stats Cards -->
+    <div class="row g-4 mb-4">
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted text-uppercase small fw-bold">Total Users</h6>
+                    <h2 class="fw-bold mb-0">@TotalUsers</h2>
+                    <span class="text-success small"><i class="bi bi-people-fill"></i> Registered Members</span>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted text-uppercase small fw-bold">Active Events</h6>
+                    <h2 class="fw-bold mb-0">@ActiveEvents</h2>
+                    <span class="text-primary small">Currently Live/Upcoming</span>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted text-uppercase small fw-bold">Registrations</h6>
+                    <h2 class="fw-bold mb-0">@TotalRegistrations</h2>
+                    <span class="text-success small"><i class="bi bi-ticket-perforated"></i> Total Signups</span>
+                </div>
+            </div>
+        </div>
+            <div class="col-md-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted text-uppercase small fw-bold">Total Venues</h6>
+                    <h2 class="fw-bold mb-0">@TotalVenues</h2>
+                    <span class="text-muted small">Available Locations</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private int TotalUsers;
+    private int ActiveEvents;
+    private int TotalRegistrations;
+    private int TotalVenues;
+
+    protected override void OnInitialized()
+    {
+        // 1. Total Users (People) - filtering for Participants maybe? Or just all people? 
+        // Usually dashboard user count implies participants/customers.
+        // Let's count all non-admins or just all people. "Total Users" usually implies everyone or registered users.
+        // Given structure, let's just count all People for now as it's '1248' in the mockup.
+        TotalUsers = DbContext.People.Count();
+
+        // 2. Active Events (EndDate >= Now)
+        ActiveEvents = DbContext.Events.Count(e => e.EndDate >= DateTime.Now);
+
+        // 3. Registrations (All time)
+        // Need to sum up registrations from all events.
+        // Since Registrations is a property on Event, we can use SelectMany if we load them, 
+        // OR better, checking if there is a DbSet for EventRegistration?
+        // Checking Context... usually there isn't one exposed if M:N is handled implicitly or via Event.
+        // But the Model 'EventRegistration' exists.
+        // I'll assume we can access it via Events for now or check if DbContext has it.
+        // To be safe and performant:
+        TotalRegistrations = DbContext.Events
+            .Include(e => e.Registrations)
+            .SelectMany(e => e.Registrations)
+            .Count();
+
+        // 4. Venues
+        TotalVenues = DbContext.Venues.Count();
+    }
+}

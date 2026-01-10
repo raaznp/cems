@@ -1,0 +1,14 @@
+[Cc]ache/
+[Oo]bj/
+[Bb]in/
+.vs/
+.vscode/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.dll
+*.pdb
+*.exe
+appsettings.Development.json
+TestResults/

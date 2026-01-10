@@ -1,0 +1,269 @@
+@page "/blog"
+@rendermode InteractiveServer
+
+@using CommunityEventSystem.Services
+@using CommunityEventSystem.Models
+@using Microsoft.AspNetCore.WebUtilities
+@inject IBlogService BlogService
+@inject NavigationManager Navigation
+
+<PageTitle>Blog | Community Event System</PageTitle>
+
+<div class="bg-dark text-white py-5 mb-5" style="background: linear-gradient(rgba(0,0,0,0.7), rgba(0,0,0,0.7)), url('images/hero-blog.png'); background-size: cover; background-position: center;">
+    <div class="container text-center">
+        <h1 class="fw-bold display-4 mb-3">Community Blog</h1>
+        <p class="lead text-white-50 opacity-75">News, tips, and stories from our vibrant community.</p>
+    </div>
+</div>
+
+<div class="container mb-5">
+    <div class="row g-5">
+        <!-- Main Content -->
+        <div class="col-lg-8">
+            
+            @if (!PaginatedPosts.Any())
+            {
+               <div class="alert alert-light border shadow-sm text-center py-5 rounded-4">
+                   <i class="bi bi-search display-3 text-muted mb-3 d-block"></i>
+                   <h4 class="fw-bold">No posts found</h4>
+                   <p class="text-secondary">Try adjusting your filters or <button class="btn btn-link p-0 align-baseline" @onclick="ResetFilters">clear all filters</button>.</p>
+               </div>
+            }
+            else
+            {
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <span class="text-muted small">Showing @PaginatedPosts.Count() posts</span>
+                    @if (IsFiltering)
+                    {
+                        <button class="btn btn-sm btn-outline-danger rounded-pill" @onclick="ResetFilters">
+                            <i class="bi bi-x-circle me-1"></i> Clear Selection
+                        </button>
+                    }
+                </div>
+
+                @foreach (var post in PaginatedPosts)
+                {
+                    <div class="card border-0 shadow-sm mb-4 overflow-hidden hover-shadow transition-all">
+                        <img src="@post.FeaturedImage" class="card-img-top" alt="@post.Title" style="height: 250px; object-fit: cover;">
+                        <div class="card-body p-4">
+                            <div class="d-flex align-items-center text-muted small mb-3 flex-wrap gap-2">
+                                <span class="badge bg-primary bg-opacity-10 text-primary rounded-pill px-3">@post.Category</span>
+                                <div class="d-flex align-items-center">
+                                     <i class="bi bi-calendar3 me-1"></i> @post.Date.ToString("MMM dd, yyyy")
+                                </div>
+                                <div class="d-flex align-items-center ms-auto">
+                                    <i class="bi bi-person me-1"></i> 
+                                    <a href="blog?author=@post.Author" class="text-decoration-none text-muted hover-primary">@post.Author</a>
+                                </div>
+                            </div>
+                            <h2 class="card-title fw-bold mb-3"><a href="blog/@post.Slug" class="text-decoration-none text-dark hover-primary">@post.Title</a></h2>
+                            <p class="card-text text-secondary mb-4">@post.Excerpt</p>
+                            
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div class="d-flex gap-1">
+                                    @foreach(var tag in post.Tags.Take(3))
+                                    {
+                                        <span class="text-muted small bg-light px-2 py-1 rounded">#@tag</span>
+                                    }
+                                </div>
+                                <a href="blog/@post.Slug" class="btn btn-outline-primary rounded-pill px-4 fw-bold">Read Article</a>
+                            </div>
+                        </div>
+                    </div>
+                }
+
+                <!-- Pagination Controls -->
+                @if (TotalPages > 1) 
+                {
+                    <div class="d-flex justify-content-between align-items-center mt-5">
+                        <button class="btn btn-outline-dark rounded-pill px-4" @onclick="PrevPage" disabled="@(!CanGoPrev)">
+                            <i class="bi bi-arrow-left me-2"></i> Previous
+                        </button>
+                        <span class="text-muted fw-bold">Page @currentPage of @TotalPages</span>
+                        <button class="btn btn-outline-dark rounded-pill px-4" @onclick="NextPage" disabled="@(!CanGoNext)">
+                            Next <i class="bi bi-arrow-right ms-2"></i>
+                        </button>
+                    </div>
+                }
+            }
+
+        </div>
+
+        <!-- Sidebar Filters -->
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm p-4 sticky-top" style="top: 90px; z-index: 1;">
+                <div class="d-flex align-items-center justify-content-between mb-3 border-bottom pb-2">
+                    <h5 class="fw-bold mb-0"><i class="bi bi-funnel me-2"></i>Filters</h5>
+                    @if (IsFiltering)
+                    {
+                        <small><a href="javascript:void(0)" @onclick="ResetFilters" class="text-decoration-none text-danger fw-bold" style="font-size: 0.8rem;">RESET</a></small>
+                    }
+                </div>
+
+                <!-- Date Filter -->
+                <div class="mb-4">
+                    <label class="form-label fw-bold text-uppercase small text-muted spacing-wide">From Date</label>
+                    <input type="date" class="form-control" value="@StartDate?.ToString("yyyy-MM-dd")" @onchange="OnDateChange" />
+                </div>
+
+                <!-- Categories (Checkbox) -->
+                <div class="mb-4">
+                    <label class="form-label fw-bold text-uppercase small text-muted spacing-wide mb-3">Categories</label>
+                    <div class="d-flex flex-column gap-2">
+                        @foreach(var cat in AllCategories)
+                        {
+                            var isChecked = SelectedCategories.Contains(cat);
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="cat-@cat" 
+                                       checked="@isChecked" 
+                                       @onchange="@((ChangeEventArgs e) => ToggleCategory(cat, (bool)e.Value!))">
+                                <label class="form-check-label user-select-none" for="cat-@cat">@cat</label>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <!-- Tags (Multi-select Pills) -->
+                <div class="mb-3">
+                    <label class="form-label fw-bold text-uppercase small text-muted spacing-wide mb-3">Tags</label>
+                    <div class="d-flex flex-wrap gap-2">
+                        @foreach(var tag in AllTags)
+                        {
+                            var isActive = SelectedTags.Contains(tag);
+                            var btnClass = isActive ? "btn-dark text-white shadow-sm" : "btn-light border text-secondary";
+                            <button class="btn btn-sm rounded-pill @btnClass transition-all" @onclick="() => ToggleTag(tag)">
+                                #@tag
+                            </button>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .hover-primary:hover { color: #0d6efd !important; }
+    .spacing-wide { letter-spacing: 1px; }
+    .transition-all { transition: all 0.2s ease; }
+    .hover-shadow:hover { transform: translateY(-3px); box-shadow: 0 .5rem 1rem rgba(0,0,0,.15)!important; }
+</style>
+
+@code {
+    [SupplyParameterFromQuery(Name = "categories")]
+    public string? CategoriesQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "tags")]
+    public string? TagsQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "author")]
+    public string? AuthorQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "date")]
+    public string? DateQuery { get; set; }
+
+    // State
+    private HashSet<string> SelectedCategories = new();
+    private HashSet<string> SelectedTags = new();
+    private DateTime? StartDate;
+    private string? SelectedAuthor;
+
+    private int currentPage = 1;
+    private int pageSize = 10;
+    private int TotalPages;
+    private IEnumerable<BlogPost> PaginatedPosts = new List<BlogPost>();
+    
+    // Data Sources
+    private List<string> AllCategories = new();
+    private List<string> AllTags = new();
+
+    private bool IsFiltering => SelectedCategories.Any() || SelectedTags.Any() || StartDate.HasValue || !string.IsNullOrEmpty(SelectedAuthor);
+
+    protected override void OnInitialized()
+    {
+        AllCategories = BlogService.GetCategories();
+        AllTags = BlogService.GetTags();
+    }
+
+    protected override void OnParametersSet()
+    {
+        // Decode Query Params
+        SelectedCategories = ParseList(CategoriesQuery);
+        SelectedTags = ParseList(TagsQuery);
+        SelectedAuthor = AuthorQuery;
+        
+        if (DateTime.TryParse(DateQuery, out var date))
+            StartDate = date;
+        else
+            StartDate = null;
+
+        LoadPosts();
+    }
+
+    private HashSet<string> ParseList(string? input) => 
+        string.IsNullOrEmpty(input) ? new HashSet<string>() : input.Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
+
+    private void ToggleCategory(string category, bool isChecked)
+    {
+        if (isChecked) SelectedCategories.Add(category);
+        else SelectedCategories.Remove(category);
+        UpdateUrl();
+    }
+
+    private void ToggleTag(string tag)
+    {
+        if (SelectedTags.Contains(tag)) SelectedTags.Remove(tag);
+        else SelectedTags.Add(tag);
+        UpdateUrl();
+    }
+    
+    private void OnDateChange(ChangeEventArgs e)
+    {
+        if (DateTime.TryParse(e.Value?.ToString(), out var date))
+            StartDate = date;
+        else
+            StartDate = null;
+            
+        UpdateUrl();
+    }
+
+    private void ResetFilters()
+    {
+        SelectedCategories.Clear();
+        SelectedTags.Clear();
+        StartDate = null;
+        SelectedAuthor = null;
+        UpdateUrl();
+    }
+
+    private void UpdateUrl()
+    {
+        var uri = Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            ["categories"] = SelectedCategories.Any() ? string.Join(",", SelectedCategories) : null,
+            ["tags"] = SelectedTags.Any() ? string.Join(",", SelectedTags) : null,
+            ["author"] = SelectedAuthor,
+            ["date"] = StartDate?.ToString("yyyy-MM-dd")
+        });
+        
+        Navigation.NavigateTo(uri);
+    }
+
+    private void LoadPosts()
+    {
+        PaginatedPosts = BlogService.SearchPosts(
+            SelectedCategories, 
+            SelectedTags, 
+            SelectedAuthor, 
+            StartDate,
+            currentPage, 
+            pageSize, 
+            out TotalPages);
+    }
+
+    private bool CanGoPrev => currentPage > 1;
+    private bool CanGoNext => currentPage < TotalPages;
+
+    private void NextPage() { if (CanGoNext) { currentPage++; LoadPosts(); } }
+    private void PrevPage() { if (CanGoPrev) { currentPage--; LoadPosts(); } }
+}

@@ -1,0 +1,159 @@
+@page "/gallery"
+@rendermode InteractiveServer
+
+<PageTitle>Gallery | Community Event System</PageTitle>
+
+<div class="bg-dark text-white py-5 mb-5" style="background: linear-gradient(rgba(0,0,0,0.7), rgba(0,0,0,0.7)), url('images/hero-gallery.png'); background-size: cover; background-position: center;">
+    <div class="container text-center">
+        <h1 class="fw-bold display-4 mb-3">Community Moments</h1>
+        <p class="lead text-white-50 opacity-75">Capturing the spirit of our events and people.</p>
+    </div>
+</div>
+
+<div class="container mb-5">
+    <div class="row g-4">
+        @foreach (var (item, index) in GalleryItems.Select((val, i) => (val, i)))
+        {
+            <div class="col-md-4 col-sm-6">
+                <div class="gallery-item shadow-sm rounded-3 overflow-hidden position-relative h-100" @onclick="() => OpenLightbox(index)">
+                    <img src="@item.ImageUrl" class="img-fluid w-100 h-100 object-fit-cover" alt="@item.Title" style="min-height: 250px;">
+                    <div class="overlay d-flex align-items-center justify-content-center">
+                        <span class="text-white fw-bold fs-5 text-center px-3">@item.Title</span>
+                    </div>
+                </div>
+            </div>
+        }
+        
+        <div class="col-md-4 col-sm-6">
+             <div class="gallery-item shadow-sm rounded-3 overflow-hidden position-relative justify-content-center d-flex align-items-center bg-secondary text-white h-100" style="min-height: 250px;">
+                 <div class="text-center p-4">
+                     <i class="bi bi-camera fs-1 mb-2"></i>
+                     <p class="mb-0">More coming soon...</p>
+                 </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (_selectedImageIndex >= 0)
+{
+    var currentImage = GalleryItems[_selectedImageIndex];
+    <div class="lightbox-overlay fade-in">
+        <button class="btn btn-link text-white position-absolute top-0 end-0 m-4 fs-2 z-3" @onclick="CloseLightbox">
+            <i class="bi bi-x-lg"></i>
+        </button>
+        
+        <div class="d-flex align-items-center justify-content-between w-100 h-100 px-3 px-md-5">
+            <button class="btn btn-link text-white fs-1 opacity-75 hover-opacity-100" @onclick="PreviousImage" disabled="@(_selectedImageIndex == 0)">
+                <i class="bi bi-chevron-left"></i>
+            </button>
+            
+            <div class="lightbox-content text-center">
+                <img src="@currentImage.ImageUrl" alt="@currentImage.Title" class="img-fluid rounded shadow-lg mb-3" style="max-height: 80vh; max-width: 100%;">
+                <h3 class="text-white fw-bold mb-0">@currentImage.Title</h3>
+                <div class="text-white-50 mt-2">
+                    @(_selectedImageIndex + 1) / @GalleryItems.Count
+                </div>
+            </div>
+
+            <button class="btn btn-link text-white fs-1 opacity-75 hover-opacity-100" @onclick="NextImage" disabled="@(_selectedImageIndex == GalleryItems.Count - 1)">
+                <i class="bi bi-chevron-right"></i>
+            </button>
+        </div>
+    </div>
+}
+
+<style>
+    .gallery-item {
+        cursor: pointer;
+        transition: transform 0.3s ease;
+    }
+    .gallery-item:hover {
+        transform: scale(1.02);
+        z-index: 1;
+    }
+    .overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.6);
+        opacity: 0;
+        transition: opacity 0.3s ease;
+    }
+    .gallery-item:hover .overlay {
+        opacity: 1;
+    }
+    .object-fit-cover {
+        object-fit: cover;
+    }
+    
+    /* Lightbox Styles */
+    .lightbox-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100vw;
+        height: 100vh;
+        background-color: rgba(0, 0, 0, 0.95);
+        z-index: 1050;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .fade-in {
+        animation: fadeIn 0.3s ease-in-out;
+    }
+    @@keyframes fadeIn {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+    .hover-opacity-100:hover {
+        opacity: 1 !important;
+    }
+</style>
+
+@code {
+    private int _selectedImageIndex = -1;
+
+    private List<GalleryItem> GalleryItems = new List<GalleryItem>
+    {
+        new GalleryItem { Title = "Tech Summit 2025", ImageUrl = "images/feat1.png" },
+        new GalleryItem { Title = "Community Workshop", ImageUrl = "images/feat2.png" },
+        new GalleryItem { Title = "Charity Gala", ImageUrl = "images/feat3.png" },
+        new GalleryItem { Title = "Networking Night", ImageUrl = "images/event.png" }
+    };
+
+    private void OpenLightbox(int index)
+    {
+        _selectedImageIndex = index;
+    }
+
+    private void CloseLightbox()
+    {
+        _selectedImageIndex = -1;
+    }
+
+    private void NextImage()
+    {
+        if (_selectedImageIndex < GalleryItems.Count - 1)
+        {
+            _selectedImageIndex++;
+        }
+    }
+
+    private void PreviousImage()
+    {
+        if (_selectedImageIndex > 0)
+        {
+            _selectedImageIndex--;
+        }
+    }
+
+    public class GalleryItem
+    {
+        public string Title { get; set; } = "";
+        public string ImageUrl { get; set; } = "";
+    }
+}

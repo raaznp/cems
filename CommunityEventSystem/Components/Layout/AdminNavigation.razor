@@ -1,0 +1,158 @@
+@using CommunityEventSystem.Services
+@using CommunityEventSystem.Data
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@inject UserSession UserSession
+@inject NavigationManager Nav
+@inject ProtectedLocalStorage ProtectedLocalStore
+@inject AppDbContext DbContext
+@implements IDisposable
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+@if (isLoading)
+{
+    <div class="admin-sidebar p-4">
+        <div class="d-flex align-items-center gap-2 text-white-50">
+            <div class="spinner-border spinner-border-sm" role="status"></div>
+            <small>Verifying session...</small>
+        </div>
+    </div>
+}
+else if (UserSession.IsLoggedIn && UserSession.IsAdmin)
+{
+    <div class="admin-sidebar d-flex flex-column p-4">
+        <div class="mb-5 d-flex align-items-center gap-2">
+            <div class="bg-primary rounded p-1">
+                 <i class="bi bi-grid-fill text-white"></i>
+            </div>
+            <div class="lh-1">
+                <h5 class="fw-bold text-white mb-0">Admin</h5>
+                <small class="text-white-50" style="font-size: 0.7rem;">COMMUNITY ADMIN</small>
+            </div>
+        </div>
+        
+        <ul class="nav nav-pills flex-column mb-auto">
+            <li class="nav-item mb-2">
+                <NavLink href="admin" class="nav-link text-white" Match="NavLinkMatch.All">
+                    <i class="bi bi-speedometer2 me-2"></i> Dashboard
+                </NavLink>
+            </li>
+            <li class="nav-item mb-2">
+                <NavLink href="admin/messages" class="nav-link text-white">
+                    <i class="bi bi-envelope me-2"></i> Messages
+                </NavLink>
+            </li>
+            <li class="nav-item mb-2">
+                <NavLink href="admin/blogs" class="nav-link text-white">
+                    <i class="bi bi-journal-text me-2"></i> Blogs
+                </NavLink>
+            </li>
+            <li class="nav-item mb-2">
+                <NavLink href="admin/users" class="nav-link text-white">
+                    <i class="bi bi-people me-2"></i> Users
+                </NavLink>
+            </li>
+            <li class="nav-item mb-2">
+                <NavLink href="admin/events" class="nav-link text-white">
+                    <i class="bi bi-calendar-event me-2"></i> Events
+                </NavLink>
+            </li>
+            <li class="nav-item ps-3 mt-3 mb-1 text-white-50 small fw-bold text-uppercase">
+                Resources
+            </li>
+             <li class="nav-item mb-1">
+                <NavLink href="admin/venues" class="nav-link text-white small py-1">
+                    <i class="bi bi-geo-alt me-2"></i> Venues
+                </NavLink>
+            </li>
+             <li class="nav-item mb-1">
+                <NavLink href="admin/categories" class="nav-link text-white small py-1">
+                    <i class="bi bi-tags me-2"></i> Categories
+                </NavLink>
+            </li>
+             <li class="nav-item mb-1">
+                <NavLink href="admin/activities" class="nav-link text-white small py-1">
+                    <i class="bi bi-list-task me-2"></i> Activities
+                </NavLink>
+            </li>
+        </ul>
+        
+        <hr>
+        
+        <div class="mt-auto">
+            <button class="btn btn-outline-light w-100 d-flex align-items-center justify-content-center gap-2" @onclick="Logout">
+                <i class="bi bi-box-arrow-right"></i>
+                <span>Sign Out</span>
+            </button>
+        </div>
+    </div>
+}
+
+@code {
+    private bool isLoading = true;
+
+    protected override void OnInitialized()
+    {
+        UserSession.OnChange += StateHasChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await CheckAndRestoreSession();
+        }
+    }
+
+    private async Task CheckAndRestoreSession()
+    {
+        // 1. If already logged in, stop loading.
+        if (UserSession.IsLoggedIn && UserSession.IsAdmin)
+        {
+            isLoading = false;
+            StateHasChanged();
+            return;
+        }
+
+        // 2. Try to restore from storage
+        try
+        {
+            var result = await ProtectedLocalStore.GetAsync<string>("userId");
+            if (result.Success && !string.IsNullOrEmpty(result.Value))
+            {
+                var userId = result.Value;
+                var user = await DbContext.People.FindAsync(userId);
+                if (user != null && user is CommunityEventSystem.Models.Admin) // Strict check for Admin
+                {
+                    UserSession.Login(user);
+                    isLoading = false;
+                    StateHasChanged();
+                    return;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Auth Error: {ex.Message}");
+        }
+
+        // 3. Failed to restore -> Redirect
+        Nav.NavigateTo("/login");
+    }
+
+    private async Task Logout()
+    {
+        UserSession.Logout();
+        await ProtectedLocalStore.DeleteAsync("userId");
+        Nav.NavigateTo("/login");
+    }
+
+    private void GoHome()
+    {
+        Nav.NavigateTo("/");
+    }
+
+    public void Dispose()
+    {
+        UserSession.OnChange -= StateHasChanged;
+    }
+}

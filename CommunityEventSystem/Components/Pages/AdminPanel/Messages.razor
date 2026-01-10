@@ -1,0 +1,184 @@
+@page "/admin/messages"
+@using CommunityEventSystem.Services
+@using CommunityEventSystem.Models
+@using CommunityEventSystem.Components.Layout
+@inject IContactService ContactService
+@inject NavigationManager Nav
+@layout AdminLayout
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>Messages | Community Event System</PageTitle>
+
+<div class="row mb-4">
+    <div class="col-8">
+        <h2 class="fw-bold mb-0">Messages</h2>
+        <p class="text-secondary">View inquiries from the contact form.</p>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover table-striped align-middle mb-0">
+                <thead class="bg-light">
+                    <tr>
+                        <th class="ps-4 cursor-pointer" @onclick='() => SortBy("Date")'>
+                            Date <i class="bi @(GetSortIcon("Date"))"></i>
+                        </th>
+                        <th>Name</th>
+                        <th class="cursor-pointer" @onclick='() => SortBy("Subject")'>
+                            Subject (Type) <i class="bi @(GetSortIcon("Subject"))"></i>
+                        </th>
+                        <th class="text-end pe-4">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!MessageList.Any())
+                    {
+                        <tr>
+                            <td colspan="4" class="text-center py-5 text-muted">
+                                <i class="bi bi-inbox fs-1 d-block mb-3"></i>
+                                No messages found.
+                            </td>
+                        </tr>
+                    }
+                    @foreach (var msg in MessageList)
+                    {
+                        <tr class="@(msg.IsRead ? "" : "fw-bold bg-light-subtle")">
+                            <td class="ps-4">@msg.SubmittedAt.ToString("MMM dd, yyyy HH:mm")</td>
+                            <td>
+                                <div>@msg.FullName</div>
+                                <div class="small text-muted fw-normal">@msg.Email</div>
+                            </td>
+                            <td>
+                                <span class="badge bg-light text-dark border fw-normal">@msg.Subject</span>
+                            </td>
+                            <td class="text-end pe-4">
+                                <button class="btn btn-sm btn-outline-primary rounded-pill px-3" @onclick="() => ViewMessage(msg)">
+                                    View
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Details Modal -->
+@if (selectedMessage != null)
+{
+    <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Message Details</h5>
+                    <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="d-flex justify-content-between mb-4">
+                        <div>
+                            <h4 class="mb-1">@selectedMessage.Subject</h4>
+                            <div class="text-muted small">
+                                From: <strong>@selectedMessage.FullName</strong> &lt;@selectedMessage.Email&gt;
+                            </div>
+                        </div>
+                        <div class="text-end text-muted small">
+                            <i class="bi bi-clock me-1"></i> @selectedMessage.SubmittedAt.ToString("f")
+                        </div>
+                    </div>
+                    
+                    <div class="bg-light p-4 rounded-3 border">
+                        <p class="mb-0" style="white-space: pre-wrap;">@selectedMessage.Message</p>
+                    </div>
+                </div>
+                <div class="modal-footer border-top-0">
+                    <button type="button" class="btn btn-primary px-4" @onclick="CloseModal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<style>
+    .cursor-pointer { cursor: pointer; }
+    .cursor-pointer:hover { background-color: rgba(0,0,0,0.05); }
+</style>
+
+@code {
+    private List<ContactMessage> MessageList = new();
+    private List<ContactMessage> AllMessages = new(); // Keep full list for sorting
+    private ContactMessage? selectedMessage;
+    
+    private string SortColumn = "Date";
+    private bool IsAscending = false;
+
+    protected override void OnInitialized()
+    {
+        RefreshList();
+    }
+
+    private void RefreshList()
+    {
+        AllMessages = ContactService.GetAllMessages();
+        ApplySort();
+    }
+    
+    private void SortBy(string column)
+    {
+        if (SortColumn == column)
+        {
+            IsAscending = !IsAscending;
+        }
+        else
+        {
+            SortColumn = column;
+            IsAscending = true; // Default to old->new for types, or A-Z
+            if (column == "Date") IsAscending = false; // Default new->old for Date
+        }
+        ApplySort();
+    }
+    
+    private void ApplySort()
+    {
+        if (SortColumn == "Date")
+        {
+            MessageList = IsAscending 
+                ? AllMessages.OrderBy(m => m.SubmittedAt).ToList() 
+                : AllMessages.OrderByDescending(m => m.SubmittedAt).ToList();
+        }
+        else if (SortColumn == "Subject")
+        {
+             MessageList = IsAscending 
+                ? AllMessages.OrderBy(m => m.Subject).ThenByDescending(m => m.SubmittedAt).ToList() 
+                : AllMessages.OrderByDescending(m => m.Subject).ThenByDescending(m => m.SubmittedAt).ToList();
+        }
+        else
+        {
+            MessageList = AllMessages.ToList(); // Fallback
+        }
+    }
+    
+    private string GetSortIcon(string column)
+    {
+        if (SortColumn != column) return "bi-arrow-down-up text-muted opacity-25";
+        return IsAscending ? "bi-arrow-up-short text-primary" : "bi-arrow-down-short text-primary";
+    }
+
+    private void ViewMessage(ContactMessage msg)
+    {
+        selectedMessage = msg;
+        if (!msg.IsRead)
+        {
+            ContactService.MarkAsRead(msg.Id);
+            msg.IsRead = true;
+            // No need to re-sort usually, just update state
+        }
+    }
+
+    private void CloseModal()
+    {
+        selectedMessage = null;
+    }
+}

@@ -1,0 +1,273 @@
+@page "/admin/venues"
+@using CommunityEventSystem.Models
+@using CommunityEventSystem.Data
+@using CommunityEventSystem.Components.Layout
+@using Microsoft.EntityFrameworkCore
+@inject AppDbContext DbContext
+@inject NavigationManager Nav
+@layout AdminLayout
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>Venues | Admin Panel</PageTitle>
+
+<div class="p-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-0">Venue Management</h2>
+            <p class="text-muted mb-0">Manage event locations and capacities.</p>
+        </div>
+        <button class="btn btn-primary" @onclick="OpenCreateModal"><i class="bi bi-plus-lg me-1"></i> Add Venue</button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="alert alert-success p-2 small mb-4 fw-bold"><i class="bi bi-check-circle-fill me-2"></i> @successMessage</div>
+    }
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover table-striped align-middle mb-0">
+                    <thead class="bg-light">
+                        <tr>
+                            <th class="border-0 py-3 ps-4 cursor-pointer" @onclick='() => SortBy("Name")' role="button">
+                                VENUE NAME <i class="bi @GetSortIcon("Name") ms-1"></i>
+                            </th>
+                            <th class="border-0 py-3 cursor-pointer" @onclick='() => SortBy("Address")' role="button">
+                                ADDRESS <i class="bi @GetSortIcon("Address") ms-1"></i>
+                            </th>
+                            <th class="border-0 py-3 cursor-pointer" @onclick='() => SortBy("Capacity")' role="button">
+                                CAPACITY <i class="bi @GetSortIcon("Capacity") ms-1"></i>
+                            </th>
+                            <th class="border-0 py-3 text-end pe-4">ACTIONS</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var venue in VenuesList)
+                        {
+                            <tr>
+                                <td class="ps-4 fw-bold">@venue.Name</td>
+                                <td>@venue.Address</td>
+                                <td>
+                                    <span class="badge bg-light text-dark border"><i class="bi bi-people me-1"></i> @venue.Capacity</span>
+                                </td>
+                                <td class="text-end pe-4">
+                                    <button class="btn btn-sm btn-outline-secondary me-1" @onclick="() => OpenEditModal(venue)"><i class="bi bi-pencil"></i></button>
+                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteVenue(venue)"><i class="bi bi-trash"></i></button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                 @if (!VenuesList.Any())
+                {
+                    <div class="text-center py-5">
+                        <i class="bi bi-building text-muted display-4 mb-3"></i>
+                        <p class="text-muted fw-bold">No venues found.</p>
+                        <button class="btn btn-outline-primary btn-sm rounded-pill" @onclick="OpenCreateModal">Add Your First Venue</button>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal -->
+@if (showModal)
+{
+    <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">@(isEditMode ? "Edit Venue" : "Add Venue")</h5>
+                    <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                </div>
+                <div class="modal-body">
+                    <EditForm Model="@modalVenue" OnValidSubmit="SaveVenue">
+                        <DataAnnotationsValidator />
+                        <ValidationSummary class="alert alert-danger p-2 small mb-3" />
+
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small text-secondary">VENUE NAME</label>
+                            <InputText class="form-control" @bind-Value="modalVenue.Name" placeholder="e.g. Grand Hall" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small text-secondary">ADDRESS</label>
+                            <InputTextArea class="form-control" @bind-Value="modalVenue.Address" placeholder="123 Main St..." />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small text-secondary">CAPACITY</label>
+                            <InputNumber class="form-control" @bind-Value="modalVenue.Capacity" />
+                        </div>
+
+                         <div class="d-flex justify-content-end gap-2 mt-4">
+                            <button type="button" class="btn btn-light" @onclick="CloseModal">Cancel</button>
+                            <button type="submit" class="btn btn-primary px-4">Save</button>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+
+
+<!-- Delete Confirmation Modal -->
+@if (showDeleteConfirmation && venueToDelete != null)
+{
+    <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" tabindex="-1" role="dialog">
+        <div class="modal-dialog modal-dialog-centered" role="document">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-exclamation-triangle-fill me-2"></i>Confirm Deletion</h5>
+                    <button type="button" class="btn-close btn-close-white" @onclick="CancelDelete"></button>
+                </div>
+                <div class="modal-body">
+                    <p>Are you sure you want to delete venue <strong>@venueToDelete.Name</strong>?</p>
+                    <p class="text-muted small mb-0">This action cannot be undone.</p>
+                </div>
+                <div class="modal-footer border-top-0">
+                    <button type="button" class="btn btn-light" @onclick="CancelDelete">Cancel</button>
+                    <button type="button" class="btn btn-danger px-4" @onclick="ConfirmDeleteVenue">Delete</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<Venue> VenuesList = new();
+    private bool showModal = false;
+    private bool isEditMode = false;
+    private Venue modalVenue = new() { Name = "" };
+
+    // Sorting State
+    private string CurrentSortColumn = "Name";
+    private bool IsAscending = true;
+    
+    // Delete State
+    private Venue? venueToDelete;
+    private bool showDeleteConfirmation = false;
+
+    private string? successMessage;
+
+    protected override void OnInitialized()
+    {
+        var uri = Nav.ToAbsoluteUri(Nav.Uri);
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
+
+        if (query.ContainsKey("success"))
+        {
+            var successType = query["success"];
+            successMessage = successType == "2" ? "Added successfully." : "Updated successfully.";
+        }
+
+        LoadData();
+    }
+    
+    // ... (Keep existing methods: LoadData, SortBy, SortData, GetSortIcon, OpenCreateModal, OpenEditModal, CloseModal, SaveVenue)
+
+    private void LoadData()
+    {
+        VenuesList = DbContext.Venues.ToList();
+        SortData();
+    }
+
+    private void SortBy(string columnName)
+    {
+        if (CurrentSortColumn == columnName)
+        {
+            IsAscending = !IsAscending;
+        }
+        else
+        {
+            CurrentSortColumn = columnName;
+            IsAscending = true;
+        }
+        SortData();
+    }
+
+    private void SortData()
+    {
+        switch (CurrentSortColumn)
+        {
+            case "Name":
+                VenuesList = IsAscending ? VenuesList.OrderBy(v => v.Name).ToList() : VenuesList.OrderByDescending(v => v.Name).ToList();
+                break;
+            case "Address":
+                VenuesList = IsAscending ? VenuesList.OrderBy(v => v.Address).ToList() : VenuesList.OrderByDescending(v => v.Address).ToList();
+                break;
+            case "Capacity":
+                VenuesList = IsAscending ? VenuesList.OrderBy(v => v.Capacity).ToList() : VenuesList.OrderByDescending(v => v.Capacity).ToList();
+                break;
+        }
+    }
+
+    private string GetSortIcon(string columnName)
+    {
+        if (CurrentSortColumn != columnName) return "bi-arrow-down-up text-muted opacity-25";
+        return IsAscending ? "bi-sort-alpha-down" : "bi-sort-alpha-up-alt";
+    }
+
+    private void OpenCreateModal()
+    {
+        isEditMode = false;
+        modalVenue = new Venue { Name = "", Capacity = 100 };
+        showModal = true;
+    }
+
+    private void OpenEditModal(Venue venue)
+    {
+        isEditMode = true;
+        // Load fresh copy for editing
+        modalVenue = DbContext.Venues.FirstOrDefault(v => v.Id == venue.Id) ?? venue;
+        showModal = true;
+    }
+
+    private void CloseModal()
+    {
+        showModal = false;
+    }
+
+    private void SaveVenue()
+    {
+        bool isAdd = !isEditMode;
+        if (isEditMode)
+        {
+            DbContext.Venues.Update(modalVenue);
+        }
+        else
+        {
+            DbContext.Venues.Add(modalVenue);
+        }
+        DbContext.SaveChanges();
+        // LoadData(); - No longer needed as we reload
+        // showModal = false;
+        
+        Nav.NavigateTo($"/admin/venues?success={(isAdd ? 2 : 1)}", forceLoad: true);
+    }
+
+    private void DeleteVenue(Venue venue)
+    {
+        venueToDelete = venue;
+        showDeleteConfirmation = true;
+    }
+
+    private void ConfirmDeleteVenue()
+    {
+        if (venueToDelete != null)
+        {
+            DbContext.Venues.Remove(venueToDelete);
+            DbContext.SaveChanges();
+            LoadData();
+        }
+        CancelDelete();
+    }
+
+    private void CancelDelete()
+    {
+        venueToDelete = null;
+        showDeleteConfirmation = false;
+    }
+}

@@ -1,0 +1,225 @@
+@page "/admin/activities"
+@using CommunityEventSystem.Models
+@using CommunityEventSystem.Data
+@using CommunityEventSystem.Components.Layout
+@using Microsoft.EntityFrameworkCore
+@inject AppDbContext DbContext
+@inject NavigationManager Nav
+@layout AdminLayout
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>Activities | Admin Panel</PageTitle>
+
+<div class="p-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-0">Activity List</h2>
+            <p class="text-muted mb-0">Manage reusable activities.</p>
+        </div>
+        <button class="btn btn-primary" @onclick="OpenCreateModal"><i class="bi bi-plus-lg me-1"></i> Add Activity</button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="alert alert-success p-2 small mb-4 fw-bold"><i class="bi bi-check-circle-fill me-2"></i> @successMessage</div>
+    }
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover table-striped align-middle mb-0">
+                    <thead class="bg-light">
+                        <tr>
+                            <th class="border-0 py-3 ps-4">Name</th>
+                            <th class="border-0 py-3">Description</th>
+                            <th class="border-0 py-3 text-end pe-4">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var activity in ActivitiesList)
+                        {
+                            <tr>
+                                <td class="ps-4 fw-bold">@activity.Name</td>
+                                <td>@activity.Description</td>
+                                <td class="text-end pe-4">
+                                     <button class="btn btn-sm btn-outline-secondary me-1" @onclick="() => OpenEditModal(activity)"><i class="bi bi-pencil"></i></button>
+                                     <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteActivity(activity)"><i class="bi bi-trash"></i></button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                 @if (!ActivitiesList.Any())
+                {
+                    <div class="text-center py-5">
+                       <i class="bi bi-list-task text-muted display-4 mb-3"></i>
+                        <p class="text-muted fw-bold">No activities found.</p>
+                        <button class="btn btn-outline-primary btn-sm rounded-pill mt-2" @onclick="OpenCreateModal">Add First Activity</button>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal -->
+@if (showModal)
+{
+    <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">@(isEditMode ? "Edit Activity" : "Add Activity")</h5>
+                    <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                </div>
+                <div class="modal-body">
+                    <EditForm Model="@modalActivity" OnValidSubmit="SaveActivity">
+                        <DataAnnotationsValidator />
+
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small text-secondary">NAME</label>
+                            <InputText class="form-control" @bind-Value="modalActivity.Name" placeholder="Activity Name" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small text-secondary">DESCRIPTION</label>
+                            <InputTextArea class="form-control" @bind-Value="modalActivity.Description" placeholder="Optional description..." />
+                        </div>
+
+                         <div class="d-flex justify-content-end gap-2 mt-4">
+                            <button type="button" class="btn btn-light" @onclick="CloseModal">Cancel</button>
+                            <button type="submit" class="btn btn-primary px-4">@(isEditMode ? "Update" : "Create")</button>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+
+<!-- Delete Confirmation Modal -->
+@if (showDeleteConfirmation && activityToDelete != null)
+{
+    <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" tabindex="-1" role="dialog">
+        <div class="modal-dialog modal-dialog-centered" role="document">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-exclamation-triangle-fill me-2"></i>Confirm Deletion</h5>
+                    <button type="button" class="btn-close btn-close-white" @onclick="CancelDelete"></button>
+                </div>
+                <div class="modal-body">
+                    <p>Are you sure you want to delete activity <strong>@activityToDelete.Name</strong>?</p>
+                    <p class="text-muted small mb-0">This action cannot be undone.</p>
+                </div>
+                <div class="modal-footer border-top-0">
+                    <button type="button" class="btn btn-light" @onclick="CancelDelete">Cancel</button>
+                    <button type="button" class="btn btn-danger px-4" @onclick="ConfirmDeleteActivity">Delete</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<Activity> ActivitiesList = new();
+    private bool showModal = false;
+    private bool isEditMode = false;
+    
+    // We use Workhop as the concrete implementation for "Generic Activity"
+    private Workshop modalActivity = new Workshop { Name = "" };
+
+    // Delete State
+    private Activity? activityToDelete;
+    private bool showDeleteConfirmation = false;
+
+    private string? successMessage;
+
+    protected override void OnInitialized()
+    {
+        var uri = Nav.ToAbsoluteUri(Nav.Uri);
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
+
+        if (query.ContainsKey("success"))
+        {
+            var successType = query["success"];
+            successMessage = successType == "2" ? "Added successfully." : "Updated successfully.";
+        }
+
+        LoadData();
+    }
+    
+    private void LoadData()
+    {
+        ActivitiesList = DbContext.Activities.ToList();
+    }
+
+    private void OpenCreateModal()
+    {
+        modalActivity = new Workshop { Name = "" };
+        isEditMode = false;
+        showModal = true;
+    }
+
+    private void OpenEditModal(Activity act)
+    {
+        // simplistic cloning for the modal to avoid direct context modification until save
+        modalActivity = new Workshop 
+        { 
+            Id = act.Id, 
+            Name = act.Name, 
+            Description = act.Description 
+        };
+        isEditMode = true;
+        showModal = true;
+    }
+
+    private void CloseModal()
+    {
+        showModal = false;
+    }
+
+    private void SaveActivity()
+    {
+        bool isAdd = !isEditMode;
+        if (isEditMode)
+        {
+            var existing = DbContext.Activities.Find(modalActivity.Id);
+            if (existing != null)
+            {
+                existing.Name = modalActivity.Name;
+                existing.Description = modalActivity.Description;
+                DbContext.Activities.Update(existing);
+            }
+        }
+        else
+        {
+            DbContext.Activities.Add(modalActivity);
+        }
+        
+        DbContext.SaveChanges();
+        Nav.NavigateTo($"/admin/activities?success={(isAdd ? 2 : 1)}", forceLoad: true);
+    }
+
+    private void DeleteActivity(Activity act)
+    {
+        activityToDelete = act;
+        showDeleteConfirmation = true;
+    }
+
+    private void ConfirmDeleteActivity()
+    {
+        if (activityToDelete != null)
+        {
+            DbContext.Activities.Remove(activityToDelete);
+            DbContext.SaveChanges();
+            LoadData();
+        }
+        CancelDelete();
+    }
+
+    private void CancelDelete()
+    {
+        activityToDelete = null;
+        showDeleteConfirmation = false;
+    }
+}

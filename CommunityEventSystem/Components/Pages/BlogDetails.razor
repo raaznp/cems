@@ -1,0 +1,149 @@
+@page "/blog/{Slug}"
+@using CommunityEventSystem.Services
+@using CommunityEventSystem.Models
+@inject IBlogService BlogService
+@inject NavigationManager Navigation
+
+<PageTitle>@(_post?.Title ?? "Blog Post") | Community Event System</PageTitle>
+
+@if (_post == null)
+{
+    <div class="container py-5 text-center">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+    </div>
+}
+else
+{
+    @if (!string.IsNullOrEmpty(_post.FeaturedImage))
+    {
+        <div class="w-100 position-relative" style="height: 400px; overflow: hidden;">
+             <img src="@_post.FeaturedImage" class="w-100 h-100" style="object-fit: cover;" alt="@_post.Title" />
+             <div class="position-absolute top-0 start-0 w-100 h-100" style="background: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.7) 100%);"></div>
+             <div class="position-absolute bottom-0 start-0 w-100 p-5 text-center text-white">
+                 <div class="mb-3">
+                    <span class="badge bg-primary bg-opacity-75 text-white rounded-pill px-3 py-2 text-uppercase fw-bold tracking-wide">@_post.Category</span>
+                 </div>
+                 <h1 class="fw-bold display-4 mb-3 text-shadow">@_post.Title</h1>
+             </div>
+        </div>
+    }
+
+    <div class="bg-light py-4 mb-5 border-bottom">
+        <div class="container text-center">
+             @if (string.IsNullOrEmpty(_post.FeaturedImage)) {
+                 <div class="mb-3">
+                    <span class="badge bg-primary text-decoration-none rounded-pill px-3 py-2 text-uppercase fw-bold tracking-wide">@_post.Category</span>
+                </div>
+                <h1 class="fw-bold display-4 mb-3">@_post.Title</h1>
+             }
+            <div class="d-flex align-items-center justify-content-center text-muted gap-3">
+                <div>
+                    <i class="bi bi-person-circle me-1"></i> 
+                    <a href="blog?author=@_post.Author" class="text-uppercase fw-bold small text-decoration-none text-muted hover-primary">@_post.Author</a>
+                </div>
+               <div>
+                   <i class="bi bi-calendar3 me-1"></i> 
+                   <span class="small text-uppercase fw-bold">@_post.Date.ToString("MMM dd, yyyy")</span>
+               </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="container mb-5">
+        <div class="row justify-content-center">
+            <div class="col-lg-8">
+                <!-- Content -->
+                <article class="blog-content mb-5">
+                    @((MarkupString)_post.Content)
+                </article>
+
+                <!-- Tags -->
+                <div class="mb-5 border-top pt-4">
+                    <h5 class="fw-bold mb-3">Tags:</h5>
+                    <div class="d-flex flex-wrap gap-2">
+                        @foreach(var tag in _post.Tags)
+                        {
+                            <a href="blog/tag/@tag" class="btn btn-sm btn-outline-secondary rounded-pill">#@tag</a>
+                        }
+                    </div>
+                </div>
+
+                <!-- Navigation Links -->
+                <div class="row justify-content-between mb-5">
+                    <div class="col-md-6 mb-3 mb-md-0 text-start">
+                        @if (_previousPost != null)
+                        {
+                            <a href="blog/post/@_previousPost.Slug" class="text-decoration-none group d-block p-0 border rounded overflow-hidden hover-shadow transition-all h-100 bg-white">
+                                <div class="d-flex align-items-center h-100">
+                                    <div style="width: 100px; height: 100px; flex-shrink: 0;">
+                                        <img src="@_previousPost.FeaturedImage" class="w-100 h-100" style="object-fit: cover;" alt="@_previousPost.Title">
+                                    </div>
+                                    <div class="p-3 flex-grow-1">
+                                        <div class="small text-uppercase text-muted fw-bold mb-1"><i class="bi bi-arrow-left me-1"></i> Newer Post</div>
+                                        <h6 class="fw-bold text-dark mb-0 text-truncate-2">@_previousPost.Title</h6>
+                                    </div>
+                                </div>
+                            </a>
+                        }
+                    </div>
+                    <div class="col-md-6 text-end">
+                        @if (_nextPost != null)
+                        {
+                            <a href="blog/post/@_nextPost.Slug" class="text-decoration-none group d-block p-0 border rounded overflow-hidden hover-shadow transition-all h-100 bg-white">
+                                <div class="d-flex align-items-center flex-row-reverse h-100">
+                                    <div style="width: 100px; height: 100px; flex-shrink: 0;">
+                                        <img src="@_nextPost.FeaturedImage" class="w-100 h-100" style="object-fit: cover;" alt="@_nextPost.Title">
+                                    </div>
+                                    <div class="p-3 flex-grow-1">
+                                        <div class="small text-uppercase text-muted fw-bold mb-1">Older Post <i class="bi bi-arrow-right ms-1"></i></div>
+                                        <h6 class="fw-bold text-dark mb-0 text-truncate-2">@_nextPost.Title</h6>
+                                    </div>
+                                </div>
+                            </a>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<style>
+    .blog-content {
+        font-size: 1.1rem;
+        line-height: 1.8;
+        color: #333;
+    }
+    .hover-primary:hover {
+        color: #0d6efd !important;
+    }
+    .tracking-wide {
+        letter-spacing: 1px;
+    }
+</style>
+
+@code {
+    [Parameter]
+    public string Slug { get; set; } = "";
+
+    private BlogPost? _post;
+    private BlogPost? _nextPost;
+    private BlogPost? _previousPost;
+
+    protected override void OnParametersSet()
+    {
+        _post = BlogService.GetPostBySlug(Slug);
+        if (_post != null)
+        {
+            _nextPost = BlogService.GetNextPost(_post.Id);
+            _previousPost = BlogService.GetPreviousPost(_post.Id);
+        }
+        else
+        {
+             // Ideally redirect or show 404
+             // Navigation.NavigateTo("not-found");
+        }
+    }
+}

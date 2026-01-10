@@ -1,0 +1,211 @@
+@page "/admin/blogs/create"
+@page "/admin/blogs/edit/{Id:int}"
+@using CommunityEventSystem.Models
+@using CommunityEventSystem.Services
+@using CommunityEventSystem.Components.Layout
+@inject IBlogService BlogService
+@inject NavigationManager Nav
+@layout AdminLayout
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>@(IsEditMode ? "Edit Post" : "Create Post") | Admin Panel</PageTitle>
+
+<div class="container-fluid p-4">
+    <div class="mb-4">
+        <a href="/admin/blogs" class="text-decoration-none text-muted small"><i class="bi bi-arrow-left me-1"></i> Back to Blogs</a>
+        <h2 class="fw-bold mt-2">@(IsEditMode ? "Edit Post" : "New Blog Post")</h2>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-body p-4">
+            <EditForm Model="@Model" OnValidSubmit="SavePost">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="alert alert-danger p-2 small mb-4" />
+                @if (!string.IsNullOrEmpty(errorMessage))
+                {
+                    <div class="alert alert-danger p-2 small mb-4">@errorMessage</div>
+                }
+                
+                @if (!string.IsNullOrEmpty(successMessage))
+                {
+                    <div class="alert alert-success p-2 small mb-4 fw-bold"><i class="bi bi-check-circle-fill me-2"></i> @successMessage</div>
+                }
+
+                <div class="row g-4">
+                    <!-- Title -->
+                    <div class="col-12">
+                        <label class="form-label fw-bold small text-secondary">TITLE <span class="text-danger">*</span></label>
+                        <InputText class="form-control form-control-lg" @bind-Value="Model.Title" @onblur="GenerateSlug" placeholder="Enter post title..." />
+                    </div>
+
+                    <!-- Slug & Category -->
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small text-secondary">SLUG <span class="text-muted fw-normal">(Url friendly name)</span></label>
+                        <InputText class="form-control" @bind-Value="Model.Slug" />
+                    </div>
+                    
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small text-secondary">CATEGORY <span class="text-danger">*</span></label>
+                        <InputText class="form-control" @bind-Value="Model.Category" list="categoriesList" placeholder="Select or type new..." />
+                        <datalist id="categoriesList">
+                            @foreach(var cat in ExistingCategories)
+                            {
+                                <option value="@cat"></option>
+                            }
+                        </datalist>
+                    </div>
+
+                    <!-- Author & Date -->
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small text-secondary">AUTHOR</label>
+                        <InputText class="form-control" @bind-Value="Model.Author" disabled readonly />
+                    </div>
+                    
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small text-secondary">PUBLISH DATE</label>
+                        <InputDate Type="InputDateType.Date" class="form-control" @bind-Value="Model.Date" />
+                    </div>
+
+                    <!-- Image -->
+                    <div class="col-12">
+                        <label class="form-label fw-bold small text-secondary">FEATURED IMAGE URL</label>
+                        <InputText class="form-control" @bind-Value="Model.FeaturedImage" placeholder="images/..." />
+                    </div>
+
+                    <!-- Tags -->
+                    <div class="col-12">
+                        <label class="form-label fw-bold small text-secondary">TAGS <span class="text-muted fw-normal">(Comma separated)</span></label>
+                        <input class="form-control" value="@tagsInput" @onchange="UpdateTags" placeholder="e.g. Tech, News, Update" />
+                    </div>
+
+                    <!-- Excerpt -->
+                    <div class="col-12">
+                        <label class="form-label fw-bold small text-secondary">EXCERPT <span class="text-danger">*</span></label>
+                        <InputTextArea class="form-control" rows="3" @bind-Value="Model.Excerpt" />
+                    </div>
+
+                    <!-- Content (Simple TextArea for now, could be Rich Text later) -->
+                    <div class="col-12">
+                        <label class="form-label fw-bold small text-secondary">CONTENT (HTML) <span class="text-danger">*</span></label>
+                        <InputTextArea class="form-control font-monospace" rows="15" @bind-Value="Model.Content" placeholder="<p>Write your content here...</p>" />
+                        <div class="form-text">HTML tags are supported for formatting.</div>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-end gap-3 mt-5 pt-3 border-top">
+                    <a href="/admin/blogs" class="btn btn-light px-4">Cancel</a>
+                    <button type="submit" class="btn btn-primary px-5 py-2 fw-bold shadow-sm">Save Post</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public int? Id { get; set; }
+
+    private bool IsEditMode => Id.HasValue;
+    
+    // Initializer required properties to avoid null warnings before bind
+    private BlogPost Model = new() 
+    { 
+        Title = "", 
+        Slug = "", 
+        Excerpt = "", 
+        Content = "", 
+        Author = "admin", 
+        Category = "General",
+        Date = DateTime.Now 
+    };
+    
+    private string tagsInput = "";
+    private List<string> ExistingCategories = new();
+
+    protected override void OnInitialized()
+    {
+        ExistingCategories = BlogService.GetCategories();
+
+        var uri = Nav.ToAbsoluteUri(Nav.Uri);
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
+
+        if (query.ContainsKey("success"))
+        {
+            var successType = query["success"];
+            successMessage = successType == "2" ? "Added successfully." : "Updated successfully.";
+        }
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (Id.HasValue)
+        {
+            var existing = BlogService.GetPostById(Id.Value);
+            if (existing != null)
+            {
+                Model = existing;
+                tagsInput = string.Join(", ", Model.Tags);
+            }
+            else
+            {
+                Nav.NavigateTo("/admin/blogs");
+            }
+        }
+    }
+
+    private void GenerateSlug()
+    {
+        if (string.IsNullOrWhiteSpace(Model.Slug) && !string.IsNullOrWhiteSpace(Model.Title))
+        {
+            Model.Slug = Model.Title.ToLower()
+                .Replace(" ", "-")
+                .Replace(".", "")
+                .Replace("?", "")
+                .Replace("!", "");
+        }
+    }
+
+    private void UpdateTags(ChangeEventArgs e)
+    {
+        tagsInput = e.Value?.ToString() ?? "";
+        Model.Tags = tagsInput
+            .Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(t => t.Trim())
+            .ToList();
+    }
+
+    private string? errorMessage;
+    private string? successMessage;
+
+    private void SavePost()
+    {
+        errorMessage = null;
+        successMessage = null;
+        try
+        {
+            // Enforce Admin before sending just in case
+            Model.Author = "Admin";
+
+            // Recalculate word count for immediate feedback (optional, but service sends exception)
+            
+            if (IsEditMode)
+            {
+                BlogService.UpdatePost(Model);
+                Nav.NavigateTo($"/admin/blogs/edit/{Model.Id}?success=1", forceLoad: true);
+            }
+            else
+            {
+                var newId = BlogService.CreatePost(Model);
+                Nav.NavigateTo($"/admin/blogs/edit/{newId}?success=2", forceLoad: true);
+            }
+        }
+        catch (ArgumentException ex)
+        {
+            errorMessage = ex.Message;
+        }
+        catch (Exception)
+        {
+            errorMessage = "An unexpected error occurred.";
+        }
+    }
+}

@@ -1,0 +1,357 @@
+@page "/events/{Id}"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using CommunityEventSystem.Models
+@using CommunityEventSystem.Services
+@inject IEventService EventService
+@inject NavigationManager Navigation
+@inject UserSession UserSession
+
+<PageTitle>@(evt?.Title ?? "Event Details") | Community Event System</PageTitle>
+
+@if (evt == null)
+{
+    <div class="container mt-5 text-center">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+        <p class="mt-3 text-muted">Loading event details...</p>
+    </div>
+}
+else
+{
+    <style>
+        .event-hero {
+            position: relative;
+            background-color: #f0f0f0;
+            min-height: 400px;
+            border-radius: 1rem;
+            margin-bottom: 2rem;
+            overflow: hidden;
+        }
+
+        .event-hero::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: url('@(evt.ImageUrl ?? "")') center/cover no-repeat;
+        }
+
+        .activity-timeline {
+            border-left: 2px solid #e5e7eb;
+            padding-left: 1.5rem;
+            margin-left: 0.5rem;
+        }
+        /* ... omitted other styles ... */
+        .custom-breadcrumb {
+            background-color: transparent;
+            padding: 0.75rem 0;
+            margin-bottom: 1.5rem;
+            font-size: 0.9rem;
+            font-weight: 500;
+        }
+
+        .custom-breadcrumb a {
+            color: var(--admin-text-muted);
+            transition: color 0.2s;
+        }
+
+        .custom-breadcrumb a:hover {
+            color: var(--admin-primary);
+        }
+
+        .custom-breadcrumb .breadcrumb-item.active {
+            color: var(--admin-primary);
+            font-weight: 600;
+        }
+
+        .custom-breadcrumb .breadcrumb-item + .breadcrumb-item::before {
+            content: "›";
+            font-size: 1.2em;
+            line-height: 1;
+            vertical-align: middle;
+            color: #ccc;
+        }
+    </style>
+
+    <div class="container fade-in mb-5">
+        <!-- Hero Section (Image Only) -->
+        <div class="event-hero shadow-sm"></div>
+
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb custom-breadcrumb">
+                <li class="breadcrumb-item"><a href="/" class="text-decoration-none"><i class="bi bi-house-door me-1"></i>Home</a></li>
+                <li class="breadcrumb-item"><a href="/events" class="text-decoration-none">Events</a></li>
+                <li class="breadcrumb-item active" aria-current="page">@(evt.Title)</li>
+            </ol>
+        </nav>
+
+        <!-- Title & Info Section -->
+        <div class="mb-5">
+            <span class="badge bg-primary mb-3 rounded-pill px-3 py-2">@evt.Category</span>
+            <h1 class="display-4 fw-bold mb-3 text-dark">@evt.Title</h1>
+            <div class="d-flex align-items-center gap-3 text-secondary">
+                <span><i class="bi bi-calendar-event me-2"></i>@evt.StartDate.ToString("MMM dd") - @evt.EndDate.ToString("MMM dd, yyyy")</span>
+                <span>•</span>
+                <span><i class="bi bi-clock me-2"></i>@evt.StartDate.ToString("h:mm tt") - @evt.EndDate.ToString("h:mm tt")</span>
+            </div>
+        </div>
+
+        <div class="row g-4">
+            <!-- Left Column: Details & Activities -->
+            <div class="col-lg-8">
+                <!-- About Section -->
+                <div class="card mb-4">
+                    <div class="card-body p-4">
+                        <h4 class="card-title fw-bold mb-3">About this Event</h4>
+                        <p class="card-text text-secondary mb-0" style="white-space: pre-line; line-height: 1.7;">@evt.Description</p>
+                    </div>
+                </div>
+
+                <!-- Activities Section -->
+                <div class="card">
+                    <div class="card-body p-4">
+                        <h4 class="card-title fw-bold mb-4">Activities</h4>
+                        @if (evt.Activities.Any())
+                        {
+                            <div class="activity-timeline">
+                                @foreach (var act in evt.Activities)
+                                {
+                                    <div class="activity-item">
+                                        <h5 class="mb-0 fw-bold">@act.Name</h5>
+                                    </div>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="text-center py-4 text-muted bg-light rounded-3">
+                                <p class="mb-0">No activities listed.</p>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Registration & Info -->
+            <div class="col-lg-4">
+                <!-- Registration Card -->
+                <div class="card mb-4 border-0 shadow-sm bg-white">
+                    <div class="card-body p-4">
+                        <div class="d-grid gap-2">
+                            @if (registrationMessage == "Not Registered")
+                            {
+                                <button class="btn btn-primary btn-lg fw-bold py-3" @onclick="Register">
+                                    Register Now
+                                </button>
+                            }
+                            else
+                            {
+                                <a href="my-events" class="btn btn-outline-success btn-lg fw-bold py-3">
+                                    <i class="bi bi-calendar-check me-2"></i>View Booking
+                                </a>
+                            }
+                        </div>
+                        
+                        <div class="mt-4 pt-3 border-top text-center text-muted small">
+                            @if (registrationMessage != "Not Registered")
+                            {
+                                <p class="text-success mb-0 fw-bold">You are all set!</p>
+                            }
+                            else
+                            {
+                                <p class="mb-0">Secure your spot today.</p>
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Info Card -->
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body p-4">
+                        <h5 class="fw-bold mb-3">Event Info</h5>
+                        <ul class="list-unstyled mb-0 d-flex flex-column gap-3">
+                            <li class="d-flex align-items-start">
+                                <span class="text-muted me-3" style="width: 20px;"><i class="bi bi-geo-alt"></i></span>
+                                <div>
+                                    <strong class="d-block text-dark">Location</strong>
+                                    <span class="text-secondary">@(evt.Location ?? "To be announced")</span>
+                                </div>
+                            </li>
+                            <li class="d-flex align-items-start">
+                                <span class="text-muted me-3" style="width: 20px;"><i class="bi bi-people"></i></span>
+                                <div>
+                                    <strong class="d-block text-dark">Capacity</strong>
+                                    <span class="text-secondary">@evt.Capacity spots</span>
+                                </div>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        @if (showMissingDetailsModal)
+        {
+            <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" tabindex="-1">
+                <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content border-0 shadow-lg rounded-4">
+                        <div class="modal-header border-0 pb-0">
+                            <h5 class="modal-title fw-bold">Complete Your Profile</h5>
+                            <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                        </div>
+                        <div class="modal-body p-4">
+                            <div class="text-center mb-4">
+                                <i class="bi bi-person-vcard text-primary display-4"></i>
+                                <p class="text-muted mt-2">Please provide your contact details to complete registration.</p>
+                            </div>
+
+                            @if (!string.IsNullOrEmpty(modalError))
+                            {
+                                <div class="alert alert-danger py-2 small fw-bold">@modalError</div>
+                            }
+
+                            <div class="mb-3">
+                                <label class="form-label fw-bold text-secondary small">PHONE NUMBER</label>
+                                <input type="text" class="form-control" @bind="modalPhone" placeholder="e.g. 9841234567" />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label fw-bold text-secondary small">ADDRESS</label>
+                                <input type="text" class="form-control" @bind="modalAddress" placeholder="e.g. Kathmandu, Nepal" />
+                            </div>
+                        </div>
+                        <div class="modal-footer border-0 pt-0 px-4 pb-4">
+                            <button type="button" class="btn btn-outline-secondary rounded-pill px-4" @onclick="CloseModal">Cancel</button>
+                            <button type="button" class="btn btn-primary rounded-pill px-4 fw-bold" @onclick="SaveDetailsAndRegister">Save & Register</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@inject CommunityEventSystem.Data.AppDbContext DbContext
+
+@code {
+    [Parameter]
+    public string Id { get; set; } = default!;
+
+    private Event? evt;
+    private string registrationMessage = "Not Registered";
+
+    // Modal State
+    private bool showMissingDetailsModal = false;
+    private string modalPhone = "";
+    private string modalAddress = "";
+    private string modalError = "";
+
+    protected override void OnInitialized()
+    {
+        evt = EventService.GetEventById(Id);
+        if (evt != null && UserSession.IsLoggedIn && UserSession.CurrentPerson != null)
+        {
+            if (EventService.IsUserRegistered(evt.Id, UserSession.CurrentPerson.Id))
+            {
+                registrationMessage = "Registered Successfully!";
+            }
+        }
+    }
+
+    [SupplyParameterFromQuery(Name = "action")]
+    public string? Action { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && Action == "register" && UserSession.IsLoggedIn)
+        {
+            // Auto-register if returned from login
+            Register();
+            StateHasChanged();
+        }
+    }
+
+    private void Register()
+    {
+        try
+        {
+            if (!UserSession.IsLoggedIn || UserSession.CurrentPerson == null)
+            {
+                // Redirect to login with return URL
+                var returnUrl = Uri.EscapeDataString(Navigation.Uri + "?action=register");
+                Navigation.NavigateTo($"/login?returnUrl={returnUrl}");
+                return;
+            }
+
+            if (evt != null)
+            {
+                if (UserSession.CurrentPerson is Participant currentParticipant)
+                {
+                    // Check for missing details
+                    if (string.IsNullOrWhiteSpace(currentParticipant.PhoneNumber) || string.IsNullOrWhiteSpace(currentParticipant.Address))
+                    {
+                        modalPhone = currentParticipant.PhoneNumber ?? "";
+                        modalAddress = currentParticipant.Address ?? "";
+                        showMissingDetailsModal = true;
+                        StateHasChanged();
+                        return;
+                    }
+
+                     EventService.RegisterParticipant(evt.Id, currentParticipant);
+                     registrationMessage = "Registered Successfully!";
+                }
+                else
+                {
+                    registrationMessage = $"Error: Account type '{UserSession.CurrentPerson.GetType().Name}' cannot register.";
+                }
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex)
+        {
+            registrationMessage = $"Error: {ex.Message}";
+            StateHasChanged();
+            Console.WriteLine(ex);
+        }
+    }
+
+    private async Task SaveDetailsAndRegister()
+    {
+        modalError = "";
+        if (string.IsNullOrWhiteSpace(modalPhone) || string.IsNullOrWhiteSpace(modalAddress))
+        {
+            modalError = "Please fill in all details.";
+            return;
+        }
+
+        try 
+        {
+            var user = await DbContext.People.FindAsync(UserSession.CurrentPerson!.Id);
+            if (user != null)
+            {
+                user.PhoneNumber = modalPhone;
+                user.Address = modalAddress;
+                await DbContext.SaveChangesAsync();
+
+                // Update Session User
+                UserSession.CurrentPerson.PhoneNumber = modalPhone;
+                UserSession.CurrentPerson.Address = modalAddress;
+
+                showMissingDetailsModal = false;
+                Register(); // Retry registration
+            }
+        }
+        catch (Exception ex)
+        {
+             modalError = "Failed to save details. Please try again.";
+             Console.WriteLine(ex);
+        }
+    }
+
+    private void CloseModal()
+    {
+        showMissingDetailsModal = false;
+    }
+}

@@ -1,0 +1,357 @@
+@page "/admin/events"
+@using CommunityEventSystem.Models
+@using CommunityEventSystem.Data
+@using CommunityEventSystem.Components.Layout
+@using Microsoft.EntityFrameworkCore
+@inject AppDbContext DbContext
+@inject NavigationManager Nav
+@layout AdminLayout
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>Events | Admin Panel</PageTitle>
+
+<div class="p-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-0">Event Management</h2>
+            <p class="text-muted mb-0">Create, edit, and manage community events.</p>
+        </div>
+        <a href="admin/events/create" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i> Create Event</a>
+    </div>
+
+    <!-- Stats Row -->
+    <div class="row g-4 mb-4">
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body">
+                    <h6 class="text-muted small fw-bold text-uppercase">Total Events</h6>
+                    <h2 class="mb-0 fw-bold">@AllEvents.Count</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+             <div class="card border-0 shadow-sm">
+                <div class="card-body">
+                    <h6 class="text-muted small fw-bold text-uppercase">Upcoming</h6>
+                    <h2 class="mb-0 fw-bold">@AllEvents.Count(e => e.StartDate > DateTime.Now)</h2>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filter Bar -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body p-3">
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <div class="input-group">
+                        <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                        <input type="text" class="form-control border-start-0" placeholder="Search events..." @bind="SearchQuery" @bind:event="oninput" @bind:after="ApplyFilters" />
+                    </div>
+                </div>
+                <div class="col-md-3">
+                     <select class="form-select" @bind="SelectedCategory" @bind:after="ApplyFilters">
+                        <option value="">All Categories</option>
+                        @foreach (var cat in AllCategories)
+                        {
+                            <option value="@cat.Name">@cat.Name</option>
+                        }
+                    </select>
+                </div>
+                 <div class="col-md-3">
+                     <select class="form-select" @bind="SelectedVenueId" @bind:after="ApplyFilters">
+                        <option value="">All Venues</option>
+                        @foreach (var venue in AllVenues)
+                        {
+                            <option value="@venue.Id">@venue.Name</option>
+                        }
+                    </select>
+                </div>
+                 <div class="col-md-2 d-grid">
+                    <button class="btn btn-outline-secondary" @onclick="ClearFilters">Reset</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover table-striped align-middle mb-0">
+                    <thead class="bg-light sticky-top" style="z-index: 10;">
+                        <tr>
+                            <th class="border-0 py-3 ps-4 cursor-pointer" @onclick='() => SortBy("Title")' role="button">
+                                EVENT DETAILS <i class="bi @GetSortIcon("Title") ms-1"></i>
+                            </th>
+                            <th class="border-0 py-3 cursor-pointer" @onclick='() => SortBy("Category")' role="button">
+                                CATEGORY <i class="bi @GetSortIcon("Category") ms-1"></i>
+                            </th>
+                             <th class="border-0 py-3">ACTIVITIES</th>
+                            <th class="border-0 py-3 cursor-pointer" @onclick='() => SortBy("Date")' role="button">
+                                DATE <i class="bi @GetSortIcon("Date") ms-1"></i>
+                            </th>
+                            <th class="border-0 py-3 cursor-pointer" @onclick='() => SortBy("Venue")' role="button">
+                                VENUE <i class="bi @GetSortIcon("Venue") ms-1"></i>
+                            </th>
+                            <th class="border-0 py-3 cursor-pointer" @onclick='() => SortBy("Registrations")' role="button">
+                                PARTICIPANTS <i class="bi @GetSortIcon("Registrations") ms-1"></i>
+                            </th>
+                            <th class="border-0 py-3 text-end pe-4">ACTIONS</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var evt in FilteredEvents)
+                        {
+                            <tr>
+                                <td class="ps-4">
+                                    <div class="d-flex align-items-center">
+                                        <img src="@(string.IsNullOrEmpty(evt.ImageUrl) ? "https://placehold.co/100x100/e9ecef/6c757d?text=Event" : evt.ImageUrl)" 
+                                             class="rounded me-3 object-fit-cover border" 
+                                             width="48" height="48" 
+                                             alt="Event Cover"
+                                             onerror="this.src='https://placehold.co/100x100/e9ecef/6c757d?text=Error';" />
+                                        <div>
+                                            <div class="fw-bold text-dark">@evt.Title</div>
+                                            <small class="text-muted text-truncate d-block" style="max-width: 200px;">@evt.Description</small>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="badge bg-secondary-subtle text-secondary border">@evt.Category</span>
+                                </td>
+                                <td>
+                                    <div class="d-flex flex-wrap gap-1" style="max-width: 200px;">
+                                        @foreach(var act in evt.Activities.Take(3))
+                                        {
+                                            <span class="badge bg-light text-dark border fw-normal">@act.Name</span>
+                                        }
+                                        @if(evt.Activities.Count > 3)
+                                        {
+                                            <span class="badge bg-light text-muted border fw-normal">+@(evt.Activities.Count - 3)</span>
+                                        }
+                                        @if(!evt.Activities.Any())
+                                        {
+                                            <span class="text-muted small">-</span>
+                                        }
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="d-flex flex-column">
+                                        <span class="fw-semibold">@evt.StartDate.ToString("MMM dd, yyyy")</span>
+                                        <small class="text-muted">to @evt.EndDate.ToString("MMM dd, yyyy")</small>
+                                    </div>
+                                </td>
+                                <td>
+                                    @if (evt.VenueIds.Any())
+                                    {
+                                        <div class="text-muted small">
+                                            <i class="bi bi-geo-alt me-1"></i> @GetVenueName(evt.VenueIds.First())
+                                            @if(evt.VenueIds.Count > 1) { <span class="badge bg-light text-secondary border ms-1">+@(evt.VenueIds.Count - 1)</span> }
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-danger small">No Venue</span>
+                                    }
+                                </td>
+                                <td>
+                                    <span class="fw-bold">@evt.Registrations.Count</span> / @evt.Capacity
+                                    <div class="progress" style="height: 4px; width: 60px;">
+                                        <div class="progress-bar" style="width: @(Math.Min(100, (evt.Registrations.Count * 100 / Math.Max(1, evt.Capacity))))%"></div>
+                                    </div>
+                                </td>
+                                <td class="text-end pe-4">
+                                    <a href="admin/events/edit/@evt.Id" class="btn btn-sm btn-outline-secondary me-1"><i class="bi bi-pencil"></i></a>
+                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteEvent(evt)"><i class="bi bi-trash"></i></button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                 @if (!FilteredEvents.Any())
+                {
+                    <div class="text-center py-5">
+                       <i class="bi bi-filter-circle text-muted display-4 mb-3"></i>
+                        <p class="text-muted fw-bold">No events match your filters.</p>
+                        <button class="btn btn-outline-primary btn-sm rounded-pill" @onclick="ClearFilters">Clear Filters</button>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<!-- Delete Confirmation Modal -->
+@if (showDeleteConfirmation && eventToDelete != null)
+{
+    <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" tabindex="-1" role="dialog">
+        <div class="modal-dialog modal-dialog-centered" role="document">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-exclamation-triangle-fill me-2"></i>Confirm Deletion</h5>
+                    <button type="button" class="btn-close btn-close-white" @onclick="CancelDelete"></button>
+                </div>
+                <div class="modal-body">
+                    <p>Are you sure you want to delete event <strong>@eventToDelete.Title</strong>?</p>
+                    <p class="text-muted small mb-0">This action cannot be undone.</p>
+                </div>
+                <div class="modal-footer border-top-0">
+                    <button type="button" class="btn btn-light" @onclick="CancelDelete">Cancel</button>
+                    <button type="button" class="btn btn-danger px-4" @onclick="ConfirmDeleteEvent">Delete</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<Event> AllEvents = new();
+    private List<Event> FilteredEvents = new();
+    private List<Category> AllCategories = new();
+    private List<Venue> AllVenues = new();
+
+    // Filters
+    private string SearchQuery = "";
+    private string SelectedCategory = "";
+    private string SelectedVenueId = "";
+
+    // Sorting
+    private string CurrentSortColumn = "StartDate";
+    private bool IsAscending = false;
+
+    // Delete State
+    private Event? eventToDelete;
+    private bool showDeleteConfirmation = false;
+
+    protected override void OnInitialized()
+    {
+        LoadData();
+    }
+    
+    // ... (Keep existing methods until DeleteEvent)
+
+    private void DeleteEvent(Event evt)
+    {
+        eventToDelete = evt;
+        showDeleteConfirmation = true;
+    }
+
+    private void ConfirmDeleteEvent()
+    {
+        if (eventToDelete != null)
+        {
+            DbContext.Events.Remove(eventToDelete);
+            DbContext.SaveChanges();
+            LoadData();
+        }
+        CancelDelete();
+    }
+
+    private void CancelDelete()
+    {
+        eventToDelete = null;
+        showDeleteConfirmation = false;
+    }
+    
+    // ... (Remainder: LoadData, ApplyFilters, ClearFilters, SortBy, SortData, GetSortIcon, GetVenueName)
+    
+    private void LoadData()
+    {
+        AllCategories = DbContext.Categories.ToList();
+        AllVenues = DbContext.Venues.ToList();
+
+        AllEvents = DbContext.Events
+            .Include(e => e.Registrations)
+            .Include(e => e.Activities)
+            .ToList();
+        
+        ApplyFilters();
+    }
+
+    private void ApplyFilters()
+    {
+        var temp = AllEvents.AsEnumerable();
+
+        if (!string.IsNullOrWhiteSpace(SearchQuery))
+        {
+            temp = temp.Where(e => 
+                e.Title.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) || 
+                e.Description.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (!string.IsNullOrEmpty(SelectedCategory))
+        {
+            temp = temp.Where(e => e.Category == SelectedCategory);
+        }
+
+        if (!string.IsNullOrEmpty(SelectedVenueId))
+        {
+            temp = temp.Where(e => e.VenueIds.Contains(SelectedVenueId));
+        }
+
+        FilteredEvents = temp.ToList();
+        SortData(); // Re-apply sort
+    }
+
+    private void ClearFilters()
+    {
+        SearchQuery = "";
+        SelectedCategory = "";
+        SelectedVenueId = "";
+        ApplyFilters();
+    }
+
+    private void SortBy(string columnName)
+    {
+        if (CurrentSortColumn == columnName)
+        {
+            IsAscending = !IsAscending;
+        }
+        else
+        {
+            CurrentSortColumn = columnName;
+            IsAscending = true;
+        }
+        SortData();
+    }
+
+    private void SortData()
+    {
+        switch (CurrentSortColumn)
+        {
+            case "Title":
+                FilteredEvents = IsAscending ? FilteredEvents.OrderBy(e => e.Title).ToList() : FilteredEvents.OrderByDescending(e => e.Title).ToList();
+                break;
+            case "Category":
+                FilteredEvents = IsAscending ? FilteredEvents.OrderBy(e => e.Category).ToList() : FilteredEvents.OrderByDescending(e => e.Category).ToList();
+                break;
+            case "Date":
+            case "StartDate":
+                FilteredEvents = IsAscending ? FilteredEvents.OrderBy(e => e.StartDate).ToList() : FilteredEvents.OrderByDescending(e => e.StartDate).ToList();
+                break;
+            case "Venue":
+                 FilteredEvents = IsAscending 
+                    ? FilteredEvents.OrderBy(e => e.VenueIds.FirstOrDefault() != null ? GetVenueName(e.VenueIds.First()) : "").ToList() 
+                    : FilteredEvents.OrderByDescending(e => e.VenueIds.FirstOrDefault() != null ? GetVenueName(e.VenueIds.First()) : "").ToList();
+                break;
+            case "Registrations":
+                FilteredEvents = IsAscending ? FilteredEvents.OrderBy(e => e.Registrations.Count).ToList() : FilteredEvents.OrderByDescending(e => e.Registrations.Count).ToList();
+                break;
+            default:
+                FilteredEvents = FilteredEvents.OrderByDescending(e => e.StartDate).ToList();
+                break;
+        }
+    }
+
+    private string GetSortIcon(string columnName)
+    {
+        if (CurrentSortColumn != columnName) return "bi-arrow-down-up text-muted opacity-25";
+        return IsAscending ? "bi-sort-alpha-down" : "bi-sort-alpha-up-alt";
+    }
+
+    private string GetVenueName(string venueId)
+    {
+        return AllVenues.FirstOrDefault(v => v.Id == venueId)?.Name ?? venueId;
+    }
+}

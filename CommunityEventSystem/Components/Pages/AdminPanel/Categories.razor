@@ -1,0 +1,214 @@
+@page "/admin/categories"
+@using CommunityEventSystem.Models
+@using CommunityEventSystem.Data
+@using CommunityEventSystem.Components.Layout
+@using Microsoft.EntityFrameworkCore
+@inject AppDbContext DbContext
+@inject NavigationManager Nav
+@layout AdminLayout
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>Categories | Admin Panel</PageTitle>
+
+<div class="p-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-0">Category Management</h2>
+            <p class="text-muted mb-0">Define event types and categories.</p>
+        </div>
+        <button class="btn btn-primary" @onclick="OpenCreateModal"><i class="bi bi-plus-lg me-1"></i> Add Category</button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="alert alert-success p-2 small mb-4 fw-bold"><i class="bi bi-check-circle-fill me-2"></i> @successMessage</div>
+    }
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover table-striped align-middle mb-0">
+                    <thead class="bg-light">
+                        <tr>
+                            <th class="border-0 py-3 ps-4">Name</th>
+                            <th class="border-0 py-3">Description</th>
+                            <th class="border-0 py-3 text-end pe-4">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var cat in CategoriesList)
+                        {
+                            <tr>
+                                <td class="ps-4 fw-bold text-primary">@cat.Name</td>
+                                <td>@cat.Description</td>
+                                <td class="text-end pe-4">
+                                    <button class="btn btn-sm btn-outline-secondary me-1" @onclick="() => OpenEditModal(cat)"><i class="bi bi-pencil"></i></button>
+                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteCategory(cat)"><i class="bi bi-trash"></i></button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                 @if (!CategoriesList.Any())
+                {
+                    <div class="text-center py-5">
+                        <i class="bi bi-tags text-muted display-4 mb-3"></i>
+                        <p class="text-muted fw-bold">No categories defined.</p>
+                        <button class="btn btn-outline-primary btn-sm rounded-pill" @onclick="OpenCreateModal">Create First Category</button>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal -->
+@if (showModal)
+{
+    <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">@(isEditMode ? "Edit Category" : "Add Category")</h5>
+                    <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                </div>
+                <div class="modal-body">
+                    <EditForm Model="@modalCategory" OnValidSubmit="SaveCategory">
+                        <DataAnnotationsValidator />
+                        <ValidationSummary class="alert alert-danger p-2 small mb-3" />
+
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small text-secondary">NAME</label>
+                            <InputText class="form-control" @bind-Value="modalCategory.Name" placeholder="e.g. Workshop" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small text-secondary">DESCRIPTION</label>
+                            <InputTextArea class="form-control" @bind-Value="modalCategory.Description" placeholder="Description..." />
+                        </div>
+
+                         <div class="d-flex justify-content-end gap-2 mt-4">
+                            <button type="button" class="btn btn-light" @onclick="CloseModal">Cancel</button>
+                            <button type="submit" class="btn btn-primary px-4">Save</button>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+
+
+<!-- Delete Confirmation Modal -->
+@if (showDeleteConfirmation && categoryToDelete != null)
+{
+    <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" tabindex="-1" role="dialog">
+        <div class="modal-dialog modal-dialog-centered" role="document">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-exclamation-triangle-fill me-2"></i>Confirm Deletion</h5>
+                    <button type="button" class="btn-close btn-close-white" @onclick="CancelDelete"></button>
+                </div>
+                <div class="modal-body">
+                    <p>Are you sure you want to delete category <strong>@categoryToDelete.Name</strong>?</p>
+                    <p class="text-muted small mb-0">This action cannot be undone.</p>
+                </div>
+                <div class="modal-footer border-top-0">
+                    <button type="button" class="btn btn-light" @onclick="CancelDelete">Cancel</button>
+                    <button type="button" class="btn btn-danger px-4" @onclick="ConfirmDeleteCategory">Delete</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<Category> CategoriesList = new();
+    private bool showModal = false;
+    private bool isEditMode = false;
+    private Category modalCategory = new() { Name = "" };
+
+    // Delete State
+    private Category? categoryToDelete;
+    private bool showDeleteConfirmation = false;
+
+    private string? successMessage;
+
+    protected override void OnInitialized()
+    {
+        var uri = Nav.ToAbsoluteUri(Nav.Uri);
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
+
+        if (query.ContainsKey("success"))
+        {
+            var successType = query["success"];
+            successMessage = successType == "2" ? "Added successfully." : "Updated successfully.";
+        }
+
+        LoadData();
+    }
+    
+    private void LoadData()
+    {
+        // Sort alphabetically
+        CategoriesList = DbContext.Categories.OrderBy(c => c.Name).ToList();
+    }
+
+    private void OpenCreateModal()
+    {
+        isEditMode = false;
+        modalCategory = new Category { Name = "" };
+        showModal = true;
+    }
+
+    private void OpenEditModal(Category cat)
+    {
+        isEditMode = true;
+        modalCategory = DbContext.Categories.FirstOrDefault(c => c.Id == cat.Id) ?? cat;
+        showModal = true;
+    }
+
+    private void CloseModal()
+    {
+        showModal = false;
+    }
+
+    private void SaveCategory()
+    {
+        bool isAdd = !isEditMode;
+        if (isEditMode)
+        {
+            DbContext.Categories.Update(modalCategory);
+        }
+        else
+        {
+            DbContext.Categories.Add(modalCategory);
+        }
+        DbContext.SaveChanges();
+        
+        Nav.NavigateTo($"/admin/categories?success={(isAdd ? 2 : 1)}", forceLoad: true);
+    }
+
+    private void DeleteCategory(Category cat)
+    {
+        categoryToDelete = cat;
+        showDeleteConfirmation = true;
+    }
+
+    private void ConfirmDeleteCategory()
+    {
+        if (categoryToDelete != null)
+        {
+            DbContext.Categories.Remove(categoryToDelete);
+            DbContext.SaveChanges();
+            LoadData();
+        }
+        CancelDelete();
+    }
+
+    private void CancelDelete()
+    {
+        categoryToDelete = null;
+        showDeleteConfirmation = false;
+    }
+}

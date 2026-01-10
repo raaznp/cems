@@ -1,0 +1,181 @@
+@page "/login"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using Microsoft.EntityFrameworkCore
+@using CommunityEventSystem.Models
+
+<PageTitle>Login | Community Event System</PageTitle>
+
+<div class="d-flex align-items-center justify-content-center min-vh-100 bg-light" style="background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-md-5 col-lg-4">
+                <div class="card border-0 shadow-lg rounded-4 overflow-hidden">
+                    <div class="card-header bg-primary text-white text-center py-4">
+                        <i class="bi bi-person-circle display-4 mb-2"></i>
+                        <h3 class="fw-bold mb-0">Welcome Back</h3>
+                        <p class="mb-0 opacity-75">Sign in to continue</p>
+                    </div>
+                    <div class="card-body p-4 p-md-5">
+                        @if (!string.IsNullOrEmpty(errorMessage))
+                        {
+                            <div class="alert alert-danger mb-4 rounded-3 small fw-bold" role="alert">
+                                <i class="bi bi-exclamation-circle-fill me-2"></i> @errorMessage
+                            </div>
+                        }
+
+                        <div class="mb-4">
+                            <label class="form-label fw-bold text-secondary small">EMAIL ADDRESS</label>
+                            <input type="email" class="form-control form-control-lg fs-6 bg-light-subtle py-3" placeholder="name@example.com" @bind="email" />
+                        </div>
+                        
+                        <div class="mb-4">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label fw-bold text-secondary small mb-0">PASSWORD</label>
+                            </div>
+                            <div class="position-relative">
+                                <input type="@inputType" class="form-control form-control-lg fs-6 bg-light-subtle py-3" placeholder="Enter your password" style="padding-right: 40px;" @bind="password">
+                                <span class="position-absolute top-50 end-0 translate-middle-y me-3 cursor-pointer text-muted opacity-75 hover-primary" @onclick="TogglePassword">
+                                    <i class="bi @iconClass fs-5"></i>
+                                </span>
+                            </div>
+                        </div>
+                        
+                        <button class="btn btn-primary w-100 btn-lg rounded-pill fw-bold shadow-sm mb-4 hover-up" @onclick="LoginUser">Sign In</button>
+                        
+                        <div class="text-center">
+                            <span class="text-muted">Don't have an account?</span>
+                            <a href="register" class="fw-bold text-decoration-none ms-1">Create Account</a>
+                        </div>
+                    </div>
+                </div>
+                <div class="text-center mt-4">
+                    <a href="/" class="text-muted text-decoration-none small"><i class="bi bi-arrow-left me-1"></i> Back to Home</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .custom-input:focus {
+        box-shadow: none;
+        background-color: #fff !important;
+        border-color: #0d6efd;
+    }
+    .hover-up:hover {
+        transform: translateY(-2px);
+    }
+    .min-vh-100 {
+        min-height: calc(100vh - 56px); /* Adjust for navbar if needed outside layout */
+    }
+    .cursor-pointer {
+        cursor: pointer;
+    }
+    .hover-primary:hover {
+        color: #0d6efd !important;
+        opacity: 1 !important;
+    }
+</style>
+
+@inject Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage.ProtectedLocalStorage ProtectedLocalStore
+@inject NavigationManager Nav
+@inject CommunityEventSystem.Services.UserSession UserSession
+@inject CommunityEventSystem.Data.AppDbContext DbContext
+
+@code {
+    private string email = "";
+    private string password = "";
+    private string errorMessage = "";
+    private string inputType = "password";
+    private string iconClass = "bi-eye-slash";
+
+    [SupplyParameterFromQuery]
+    public string? ReturnUrl { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            if (UserSession.IsLoggedIn)
+            {
+                RedirectUser();
+                return;
+            }
+
+            try
+            {
+                var result = await ProtectedLocalStore.GetAsync<string>("userId");
+                if (result.Success && !string.IsNullOrEmpty(result.Value))
+                {
+                    // Double check if valid user
+                    var user = await DbContext.People.FindAsync(result.Value);
+                    if (user != null)
+                    {
+                        UserSession.Login(user);
+                        RedirectUser();
+                    }
+                }
+            }
+            catch {}
+        }
+    }
+
+    private void RedirectUser()
+    {
+        if (UserSession.IsAdmin)
+        {
+            Nav.NavigateTo("/admin");
+        }
+        else
+        {
+            if (!string.IsNullOrEmpty(ReturnUrl))
+            {
+                Nav.NavigateTo(ReturnUrl);
+            }
+            else
+            {
+                Nav.NavigateTo("/events");
+            }
+        }
+    }
+
+    private void TogglePassword()
+    {
+        if (inputType == "password")
+        {
+            inputType = "text";
+            iconClass = "bi-eye";
+        }
+        else
+        {
+            inputType = "password";
+            iconClass = "bi-eye-slash";
+        }
+    }
+
+    private async Task LoginUser()
+    {
+        errorMessage = "";
+        
+        var user = await DbContext.People.FirstOrDefaultAsync(p => p.Email == email && p.Password == password);
+
+        if (user != null)
+        {
+            UserSession.Login(user);
+            try
+            {
+               await ProtectedLocalStore.SetAsync("userId", user.Id);
+            }
+            catch(Exception e)
+            {
+               Console.WriteLine("Storage Error: " + e.Message);
+            }
+
+            RedirectUser();
+        }
+        else
+        {
+            errorMessage = "Invalid email or password.";
+        }
+    }
+}

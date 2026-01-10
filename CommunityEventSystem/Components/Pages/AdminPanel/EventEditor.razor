@@ -1,0 +1,264 @@
+@page "/admin/events/create"
+@page "/admin/events/edit/{Id}"
+@using CommunityEventSystem.Models
+@using CommunityEventSystem.Data
+@using CommunityEventSystem.Components.Layout
+@using Microsoft.EntityFrameworkCore
+@inject AppDbContext DbContext
+@inject NavigationManager Nav
+@layout AdminLayout
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>@(IsEditMode ? "Edit Event" : "Create Event") | Admin Panel</PageTitle>
+
+<div class="container-fluid p-4">
+    <div class="mb-4">
+        <a href="/admin/events" class="text-decoration-none text-muted small"><i class="bi bi-arrow-left me-1"></i> Back to Events</a>
+        <h2 class="fw-bold mt-2">@(IsEditMode ? "Edit Event" : "Create New Event")</h2>
+        <p class="text-muted">Fill in the details below. Fields marked with * are required.</p>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-body p-4">
+            <EditForm Model="@Model" OnValidSubmit="SaveEvent">
+                <DataAnnotationsValidator />
+                <DataAnnotationsValidator />
+                <ValidationSummary class="alert alert-danger p-2 small mb-4" />
+                
+                @if (!string.IsNullOrEmpty(successMessage))
+                {
+                    <div class="alert alert-success p-2 small mb-4 fw-bold"><i class="bi bi-check-circle-fill me-2"></i> @successMessage</div>
+                }
+
+                @if (!string.IsNullOrEmpty(customError))
+                {
+                    <div class="alert alert-danger small mb-4">
+                        <i class="bi bi-exclamation-circle-fill me-2"></i> @customError
+                    </div>
+                }
+
+                <div class="row g-4">
+                    <!-- Title & Category -->
+                    <div class="col-md-8">
+                        <label class="form-label fw-bold small text-secondary">EVENT TITLE <span class="text-danger">*</span></label>
+                        <InputText class="form-control form-control-lg" @bind-Value="Model.Title" placeholder="e.g. Annual Tech Conference" />
+                        <ValidationMessage For="@(() => Model.Title)" class="text-danger small" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small text-secondary">CATEGORY <span class="text-danger">*</span></label>
+                        <InputSelect class="form-select form-select-lg" @bind-Value="Model.Category">
+                            @foreach(var cat in DbCategories)
+                            {
+                                <option value="@cat.Name">@cat.Name</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    
+                    <!-- Date & Venue -->
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small text-secondary">START & END DATE <span class="text-danger">*</span></label>
+                        <div class="d-flex gap-2">
+                            <InputDate Type="InputDateType.DateTimeLocal" class="form-control" @bind-Value="Model.StartDate" />
+                            <InputDate Type="InputDateType.DateTimeLocal" class="form-control" @bind-Value="Model.EndDate" />
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small text-secondary">VENUE <span class="text-danger">*</span></label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-light"><i class="bi bi-geo-alt"></i></span>
+                            <InputSelect class="form-select" @bind-Value="venueIdInput">
+                                <option value="">-- Select Venue --</option>
+                                @foreach(var venue in DbVenues)
+                                {
+                                    <option value="@venue.Id">@venue.Name (Cap: @venue.Capacity)</option>
+                                }
+                            </InputSelect>
+                        </div>
+                        <div class="form-text small">Select a registered venue.</div>
+                    </div>
+
+                    <!-- Description -->
+                    <div class="col-12">
+                        <label class="form-label fw-bold small text-secondary">DESCRIPTION <span class="text-danger">*</span></label>
+                        <InputTextArea class="form-control" rows="5" @bind-Value="Model.Description" placeholder="Describe the event details..." />
+                        <ValidationMessage For="@(() => Model.Description)" class="text-danger small" />
+                    </div>
+
+                    <!-- Details -->
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small text-secondary">PARTICIPANT NO CAP <span class="text-danger">*</span></label>
+                        <InputNumber class="form-control" @bind-Value="Model.Capacity" />
+                    </div>
+
+                     <div class="col-md-6">
+                        <label class="form-label fw-bold small text-secondary">COVER IMAGE URL (Optional)</label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-light"><i class="bi bi-image"></i></span>
+                            <InputText class="form-control" @bind-Value="Model.ImageUrl" placeholder="https://..." />
+                        </div>
+                    </div>
+                    
+                    <!-- Activities -->
+                    <div class="col-12">
+                        <div class="card bg-light border-0">
+                            <div class="card-header bg-transparent border-0 pb-0">
+                                <label class="form-label fw-bold small text-secondary mb-0">ACTIVITIES (Select all that apply)</label>
+                            </div>
+                            <div class="card-body">
+                                <div class="row g-3">
+                                    @if(DbActivities.Any())
+                                    {
+                                        @foreach(var act in DbActivities)
+                                        {
+                                            <div class="col-md-6 col-lg-4">
+                                                <div class="form-check bg-white p-2 rounded border">
+                                                    <input class="form-check-input ms-1 mt-2" type="checkbox" 
+                                                           checked="@selectedActivityIds.Contains(act.Id)" 
+                                                           @onchange="@(e => ToggleActivity(act.Id, e.Value))" 
+                                                           id="act_@act.Id">
+                                                    <label class="form-check-label ms-2 w-100" style="cursor: pointer;" for="act_@act.Id">
+                                                        <div class="fw-bold">@act.Name</div>
+                                                        <div class="text-muted small text-truncate">@act.Description</div>
+                                                    </label>
+                                                </div>
+                                            </div>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <div class="col-12 text-muted small fst-italic">No activities found. <a href="/admin/activities">Create some first</a>.</div>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-end gap-3 mt-5 pt-3 border-top">
+                    <a href="/admin/events" class="btn btn-light px-4">Cancel</a>
+                    <button type="submit" class="btn btn-primary px-5 py-2 fw-bold shadow-sm">@(IsEditMode ? "Save Changes" : "Create Event")</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public string? Id { get; set; }
+
+    private bool IsEditMode => !string.IsNullOrEmpty(Id);
+    private Event Model = new() { Title = "", StartDate = DateTime.Now.AddDays(7), EndDate = DateTime.Now.AddDays(7).AddHours(2), Capacity = 100 };
+    
+    private List<Venue> DbVenues = new();
+    private List<Category> DbCategories = new();
+    private List<Activity> DbActivities = new();
+    
+    private string venueIdInput = ""; 
+    private HashSet<string> selectedActivityIds = new();
+    private string customError = "";
+
+    private string? successMessage;
+
+    protected override void OnInitialized()
+    {
+        DbVenues = DbContext.Venues.ToList();
+        DbCategories = DbContext.Categories.ToList();
+        DbActivities = DbContext.Activities.ToList();
+        
+        // Use first category by default if available
+        if (DbCategories.Any()) Model.Category = DbCategories.First().Name;
+
+        var uri = Nav.ToAbsoluteUri(Nav.Uri);
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
+
+        if (query.ContainsKey("success"))
+        {
+            var successType = query["success"];
+            successMessage = successType == "2" ? "Added successfully." : "Updated successfully.";
+        }
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (IsEditMode)
+        {
+            var existing = DbContext.Events
+                .Include(e => e.Activities)
+                .FirstOrDefault(e => e.Id == Id);
+                
+            if (existing != null)
+            {
+                Model = existing;
+                venueIdInput = Model.VenueIds.FirstOrDefault() ?? "";
+                selectedActivityIds = Model.Activities.Select(a => a.Id).ToHashSet();
+            }
+            else
+            {
+                Nav.NavigateTo("/admin/events");
+            }
+        }
+    }
+
+    private void ToggleActivity(string actId, object? checkedValue)
+    {
+        if (checkedValue is bool isChecked)
+        {
+            if (isChecked) selectedActivityIds.Add(actId);
+            else selectedActivityIds.Remove(actId);
+        }
+    }
+
+    private void SaveEvent()
+    {
+        customError = "";
+        successMessage = null;
+
+        // Handle venue
+        Model.VenueIds.Clear();
+        if (!string.IsNullOrWhiteSpace(venueIdInput))
+        {
+            // Validation: Check Capacity
+            var selectedVenue = DbVenues.FirstOrDefault(v => v.Id == venueIdInput);
+            if (selectedVenue != null)
+            {
+                if (Model.Capacity > selectedVenue.Capacity)
+                {
+                    customError = $"Event capacity ({Model.Capacity}) cannot exceed the Venue's capacity of {selectedVenue.Capacity}.";
+                    return; // Prevent save
+                }
+                Model.VenueIds.Add(venueIdInput);
+            }
+        }
+        else
+        {
+             if (string.IsNullOrEmpty(venueIdInput))
+             {
+                  customError = "Please select a venue.";
+                  return;
+             }
+        }
+        
+        // Handle Activities
+        Model.Activities.Clear();
+        foreach(var id in selectedActivityIds)
+        {
+            var act = DbActivities.FirstOrDefault(a => a.Id == id);
+            if(act != null) Model.Activities.Add(act);
+        }
+
+        if (IsEditMode)
+        {
+            DbContext.Events.Update(Model);
+            DbContext.SaveChanges();
+            Nav.NavigateTo($"/admin/events/edit/{Model.Id}?success=1", forceLoad: true);
+        }
+        else
+        {
+            DbContext.Events.Add(Model);
+            DbContext.SaveChanges();
+            Nav.NavigateTo($"/admin/events/edit/{Model.Id}?success=2", forceLoad: true);
+        }
+    }
+}

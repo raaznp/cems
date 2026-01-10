@@ -1,0 +1,194 @@
+﻿@using CommunityEventSystem.Services
+@using CommunityEventSystem.Data
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@inject UserSession UserSession
+@inject NavigationManager Nav
+@inject ProtectedLocalStorage ProtectedLocalStore
+@inject AppDbContext DbContext
+@implements IDisposable
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<nav class="navbar navbar-expand-lg navbar-light bg-white border-bottom sticky-top py-3 shadow-sm">
+    <div class="container">
+        <!-- Brand -->
+        <a class="navbar-brand d-flex align-items-center" href="">
+             <img src="images/logo_land.png" alt="Community Event System" style="height: 48px; width: auto; object-fit: contain;" />
+        </a>
+
+        <!-- Mobile Toggle -->
+        <button class="navbar-toggler border-0" type="button" @onclick="ToggleNavMenu" aria-label="Toggle navigation">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+
+        <!-- Links -->
+        <div class="@NavMenuCssClass navbar-collapse justify-content-end" id="navbarNav">
+            <ul class="navbar-nav mb-2 mb-lg-0 align-items-center gap-4">
+                <li class="nav-item">
+                    <NavLink class="nav-link nav-item-custom" href="" Match="NavLinkMatch.All">Home</NavLink>
+                </li>
+                <li class="nav-item">
+                    <NavLink class="nav-link nav-item-custom" href="about">About</NavLink>
+                </li>
+                <li class="nav-item">
+                    <NavLink class="nav-link nav-item-custom" href="events">Events</NavLink>
+                </li>
+                <li class="nav-item">
+                    <NavLink class="nav-link nav-item-custom" href="gallery">Gallery</NavLink>
+                </li>
+                <li class="nav-item">
+                    <NavLink class="nav-link nav-item-custom" href="blog">Blog</NavLink>
+                </li>
+                 <li class="nav-item">
+                    <NavLink class="nav-link nav-item-custom" href="contact">Contact</NavLink>
+                </li>
+
+                @if (UserSession.IsLoggedIn)
+                {
+                    <li class="nav-item ms-lg-3 dropdown">
+                        <a class="nav-link dropdown-toggle d-flex align-items-center gap-2" href="#" id="navbarDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center fw-bold" style="width: 36px; height: 36px;">
+                                @(UserSession.CurrentPerson?.Name?.Substring(0, 1).ToUpper() ?? "U")
+                            </div>
+                        </a>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0" aria-labelledby="navbarDropdown">
+                            @if(UserSession.IsAdmin)
+                            {
+                                <li><a class="dropdown-item" href="admin">Dashboard</a></li>
+                            }
+                            else
+                            {
+                                <li><a class="dropdown-item" href="profile">My Profile</a></li>
+                                <li><a class="dropdown-item" href="my-events">My Events</a></li>
+                            }
+                            <li><hr class="dropdown-divider"></li>
+                            <li><button class="dropdown-item" @onclick="Logout">Sign out</button></li>
+                        </ul>
+                    </li>
+                }
+                else
+                {
+                    <li class="nav-item ms-lg-3">
+                        <a class="btn btn-outline-dark rounded-pill px-4 fw-bold hover-lift" href="login">Login</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm hover-grad hover-lift" href="register">Get Started</a>
+                    </li>
+                }
+            </ul>
+        </div>
+    </div>
+</nav>
+
+<style>
+    /* Custom Navigation Styles */
+    .nav-item-custom {
+        position: relative;
+        font-weight: 600;
+        font-size: 0.95rem;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        color: #555 !important;
+        padding-bottom: 5px;
+        transition: color 0.3s ease;
+    }
+
+    /* Animated Underline */
+    .nav-item-custom::after {
+        content: '';
+        position: absolute;
+        width: 0;
+        height: 2px;
+        bottom: 0px;
+        left: 0;
+        background-color: #0d6efd;
+        transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .nav-item-custom:hover::after, 
+    .nav-item-custom.active::after {
+        width: 100%;
+    }
+
+    .nav-item-custom:hover, 
+    .nav-item-custom.active {
+        color: #0d6efd !important;
+    }
+
+    /* Button Animations */
+    .hover-lift {
+        transition: transform 0.2s;
+    }
+    .hover-lift:hover {
+        transform: translateY(-2px);
+    }
+
+    .hover-grad {
+        background-size: 200% auto;
+        transition: 0.5s;
+    }
+    .hover-grad:hover {
+        background-position: right center;
+    }
+</style>
+
+@code {
+    private bool collapseNavMenu = true;
+
+    private string? NavMenuCssClass => collapseNavMenu ? "collapse" : null;
+
+    private void ToggleNavMenu()
+    {
+        collapseNavMenu = !collapseNavMenu;
+    }
+
+    protected override void OnInitialized()
+    {
+        UserSession.OnChange += StateHasChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await CheckAndRestoreSession();
+        }
+    }
+
+    private async Task CheckAndRestoreSession()
+    {
+        if (UserSession.IsLoggedIn) return;
+
+        try
+        {
+            var result = await ProtectedLocalStore.GetAsync<string>("userId");
+            if (result.Success && !string.IsNullOrEmpty(result.Value))
+            {
+                var userId = result.Value;
+                var user = await DbContext.People.FindAsync(userId);
+                
+                if (user != null)
+                {
+                    UserSession.Login(user);
+                    StateHasChanged();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            // Prerendering or error
+        }
+    }
+
+    public void Dispose()
+    {
+        UserSession.OnChange -= StateHasChanged;
+    }
+
+    private async Task Logout()
+    {
+        UserSession.Logout();
+        await ProtectedLocalStore.DeleteAsync("userId");
+        Nav.NavigateTo("login");
+    }
+}

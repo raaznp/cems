@@ -1,0 +1,53 @@
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using CommunityEventSystem.Services
+@using CommunityEventSystem.Data
+@inject ProtectedLocalStorage ProtectedLocalStore
+@inject AppDbContext DbContext
+@inject UserSession UserSession
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+@code {
+    private bool _isInitialized;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_isInitialized)
+        {
+            _isInitialized = true;
+            try
+            {
+                var result = await ProtectedLocalStore.GetAsync<string>("userId");
+                
+                if (result.Success && !string.IsNullOrEmpty(result.Value))
+                {
+                    var userId = result.Value;
+                    
+                    // Avoid unnecessary DB hit if already logged in (optional optimization, but good for safety)
+                    if (!UserSession.IsLoggedIn)
+                    {
+                        var user = await DbContext.People.FindAsync(userId);
+                        
+                        if (user != null)
+                        {
+                            UserSession.Login(user);
+                            // We don't call StateHasChanged here because UserSession handles notifications, 
+                            // but parent components need to redraw.
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error rehydrating session: {ex.Message}");
+            }
+            finally
+            {
+                // Verify if we actually logged in, if not, we still mark as loaded
+                if (!UserSession.IsLoggedIn)
+                {
+                    UserSession.SetSessionLoaded();
+                }
+            }
+        }
+    }
+}

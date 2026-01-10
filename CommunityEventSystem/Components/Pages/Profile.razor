@@ -1,0 +1,358 @@
+@page "/profile"
+@using CommunityEventSystem.Services
+@using CommunityEventSystem.Models
+@using CommunityEventSystem.Data
+@using Microsoft.EntityFrameworkCore
+@inject UserSession UserSession
+@inject NavigationManager Nav
+@inject AppDbContext DbContext
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>My Profile | Community Event System</PageTitle>
+
+<div class="container py-5 mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-10 col-lg-8">
+            <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+                <div class="card-header bg-primary text-white p-4 text-center">
+                     <div class="rounded-circle bg-white text-primary d-inline-flex align-items-center justify-content-center fw-bold display-4 shadow-sm mb-3" style="width: 100px; height: 100px;">
+                        @(UserSession.CurrentPerson?.Name?.Substring(0, 1).ToUpper() ?? "U")
+                    </div>
+                    <h2 class="fw-bold mb-0">@(UserSession.CurrentPerson?.Name ?? "User")</h2>
+                    <p class="mb-0 opacity-75">@(UserSession.CurrentPerson?.Email ?? "")</p>
+                </div>
+                
+                <div class="card-body p-4 p-md-5">
+                    @if (!string.IsNullOrEmpty(message))
+                    {
+                        <div class="alert @(isError ? "alert-danger" : "alert-success") alert-dismissible fade show" role="alert">
+                            @message
+                            <button type="button" class="btn-close" @onclick="() => message = null"></button>
+                        </div>
+                    }
+
+                    <ul class="nav nav-pills nav-fill mb-4 gap-2 p-1 bg-light rounded-pill" id="profileTabs" role="tablist">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link rounded-pill @(activeTab == "details" ? "active" : "")" @onclick="@(() => activeTab = "details")">
+                                <i class="bi bi-person-lines-fill me-2"></i>Details
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link rounded-pill @(activeTab == "edit" ? "active" : "")" @onclick="@(() => activeTab = "edit")">
+                                <i class="bi bi-pencil-square me-2"></i>Edit Profile
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link rounded-pill @(activeTab == "security" ? "active" : "")" @onclick="@(() => activeTab = "security")">
+                                <i class="bi bi-shield-lock-fill me-2"></i>Security
+                            </button>
+                        </li>
+                    </ul>
+
+                    <div class="tab-content">
+                        <!-- Details Tab -->
+                        @if (activeTab == "details")
+                        {
+                            <div class="fade-in">
+                                <div class="row g-4 mb-4">
+                                    <div class="col-sm-6">
+                                        <div class="p-3 bg-light rounded-3 h-100">
+                                            <label class="small text-muted fw-bold d-block mb-1">FULL NAME</label>
+                                            <span class="fs-5 text-dark">@UserSession.CurrentPerson?.Name</span>
+                                        </div>
+                                    </div>
+                                    <div class="col-sm-6">
+                                        <div class="p-3 bg-light rounded-3 h-100">
+                                            <label class="small text-muted fw-bold d-block mb-1">EMAIL</label>
+                                            <span class="fs-5 text-dark">@UserSession.CurrentPerson?.Email</span>
+                                        </div>
+                                    </div>
+                                    <div class="col-sm-6">
+                                        <div class="p-3 bg-light rounded-3 h-100">
+                                            <label class="small text-muted fw-bold d-block mb-1">PHONE</label>
+                                            <span class="fs-5 text-dark">@(string.IsNullOrEmpty(UserSession.CurrentPerson?.PhoneNumber) ? "Not set" : UserSession.CurrentPerson.PhoneNumber)</span>
+                                        </div>
+                                    </div>
+                                    <div class="col-sm-6">
+                                        <div class="p-3 bg-light rounded-3 h-100">
+                                            <label class="small text-muted fw-bold d-block mb-1">ADDRESS</label>
+                                            <span class="fs-5 text-dark">@(string.IsNullOrEmpty(UserSession.CurrentPerson?.Address) ? "Not set" : UserSession.CurrentPerson.Address)</span>
+                                        </div>
+                                    </div>
+                                     <div class="col-sm-6">
+                                        <div class="p-3 bg-light rounded-3 h-100">
+                                            <label class="small text-muted fw-bold d-block mb-1">ACCOUNT TYPE</label>
+                                            <span class="badge bg-secondary">@(UserSession.IsAdmin ? "Administrator" : "Participant")</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="d-grid gap-2">
+                                    <a href="my-events" class="btn btn-outline-primary btn-lg rounded-pill">
+                                        <i class="bi bi-calendar-event me-2"></i>View My Events
+                                    </a>
+                                     <button class="btn btn-light text-danger btn-lg rounded-pill" @onclick="Logout">
+                                        <i class="bi bi-box-arrow-right me-2"></i>Sign Out
+                                    </button>
+                                </div>
+                            </div>
+                        }
+
+                        <!-- Edit Profile Tab -->
+                        @if (activeTab == "edit")
+                        {
+                            <div class="fade-in">
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold">Full Name</label>
+                                    <input type="text" class="form-control form-control-lg" @bind="editName" />
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold">Phone Number</label>
+                                    <input type="tel" class="form-control form-control-lg" @bind="editPhone" placeholder="+1 (555) 000-0000" />
+                                </div>
+                                <div class="mb-4">
+                                    <label class="form-label fw-bold">Address</label>
+                                    <textarea class="form-control form-control-lg" @bind="editAddress" rows="2" placeholder="123 Main St, City, Country"></textarea>
+                                </div>
+                                <div class="d-grid">
+                                    <button class="btn btn-primary btn-lg rounded-pill fw-bold" @onclick="UpdateProfile">
+                                        <i class="bi bi-check-lg me-2"></i>Save Changes
+                                    </button>
+                                </div>
+                            </div>
+                        }
+
+                        <!-- Security Tab -->
+                        @if (activeTab == "security")
+                        {
+                            <div class="fade-in">
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold">Current Password</label>
+                                    <div class="position-relative">
+                                        <input type="@currentPasswordType" class="form-control form-control-lg" @bind="currentPassword" style="padding-right: 40px;" />
+                                        <span class="position-absolute top-50 end-0 translate-middle-y me-3 cursor-pointer text-muted opacity-75" @onclick="ToggleCurrentPassword" style="cursor: pointer;">
+                                            <i class="bi @currentPasswordIcon fs-5"></i>
+                                        </span>
+                                    </div>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold">New Password</label>
+                                    <div class="position-relative">
+                                        <input type="@newPasswordType" class="form-control form-control-lg" @bind="newPassword" style="padding-right: 40px;" />
+                                        <span class="position-absolute top-50 end-0 translate-middle-y me-3 cursor-pointer text-muted opacity-75" @onclick="ToggleNewPassword" style="cursor: pointer;">
+                                            <i class="bi @newPasswordIcon fs-5"></i>
+                                        </span>
+                                    </div>
+                                    <div class="form-text">Minimum 8 characters</div>
+                                </div>
+                                <div class="mb-4">
+                                    <label class="form-label fw-bold">Confirm New Password</label>
+                                    <div class="position-relative">
+                                        <input type="@confirmPasswordType" class="form-control form-control-lg" @bind="confirmNewPassword" style="padding-right: 40px;" />
+                                        <span class="position-absolute top-50 end-0 translate-middle-y me-3 cursor-pointer text-muted opacity-75" @onclick="ToggleConfirmPassword" style="cursor: pointer;">
+                                            <i class="bi @confirmPasswordIcon fs-5"></i>
+                                        </span>
+                                    </div>
+                                </div>
+                                <div class="d-grid">
+                                    <button class="btn btn-danger btn-lg rounded-pill fw-bold" @onclick="ChangePassword">
+                                        <i class="bi bi-key-fill me-2"></i>Update Password
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+            
+             <div class="text-center mt-4">
+                <a href="/events" class="text-muted text-decoration-none small"><i class="bi bi-arrow-left me-1"></i> Back to Events</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string activeTab = "details";
+    private string? message;
+    private bool isError = false;
+
+    // Edit Fields
+    private string editName = "";
+    private string editPhone = "";
+    private string editAddress = "";
+
+    // Password Fields
+    private string currentPassword = "";
+    private string newPassword = "";
+    private string confirmNewPassword = "";
+
+    // Password Visibility
+    private string currentPasswordType = "password";
+    private string currentPasswordIcon = "bi-eye-slash";
+    private string newPasswordType = "password";
+    private string newPasswordIcon = "bi-eye-slash";
+    private string confirmPasswordType = "password";
+    private string confirmPasswordIcon = "bi-eye-slash";
+
+    protected override void OnInitialized()
+    {
+        if (!UserSession.IsLoggedIn)
+        {
+            var returnUrl = Uri.EscapeDataString(Nav.Uri);
+            Nav.NavigateTo($"/login?returnUrl={returnUrl}");
+            return;
+        }
+
+        // Initialize edit fields
+        editName = UserSession.CurrentPerson?.Name ?? "";
+        editPhone = UserSession.CurrentPerson?.PhoneNumber ?? "";
+        editAddress = UserSession.CurrentPerson?.Address ?? "";
+    }
+
+    private async Task UpdateProfile()
+    {
+        message = null;
+        isError = false;
+
+        if (string.IsNullOrWhiteSpace(editName))
+        {
+            ShowError("Name cannot be empty.");
+            return;
+        }
+
+        try
+        {
+            var user = await DbContext.People.FindAsync(UserSession.CurrentPerson!.Id);
+            if (user != null)
+            {
+                user.Name = editName;
+                user.PhoneNumber = editPhone;
+                user.Address = editAddress;
+                
+                await DbContext.SaveChangesAsync();
+                
+                // Update session
+                UserSession.Login(user); 
+                ShowSuccess("Profile updated successfully!");
+                activeTab = "details";
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowError("Failed to update profile: " + ex.Message);
+        }
+    }
+
+    private async Task ChangePassword()
+    {
+        message = null;
+        isError = false;
+
+        if (string.IsNullOrEmpty(currentPassword))
+        {
+            ShowError("Please enter your current password.");
+            return;
+        }
+
+        if (newPassword.Length < 8)
+        {
+            ShowError("New password must be at least 8 characters.");
+            return;
+        }
+
+        if (newPassword != confirmNewPassword)
+        {
+            ShowError("New passwords do not match.");
+            return;
+        }
+
+        try
+        {
+            var user = await DbContext.People.FindAsync(UserSession.CurrentPerson!.Id);
+            if (user != null)
+            {
+                if (user.Password != currentPassword)
+                {
+                    ShowError("Current password is incorrect.");
+                    return;
+                }
+
+                user.Password = newPassword;
+                await DbContext.SaveChangesAsync();
+
+                // Clear fields
+                currentPassword = "";
+                newPassword = "";
+                confirmNewPassword = "";
+
+                ShowSuccess("Password changed successfully!");
+                activeTab = "details";
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowError("Failed to change password: " + ex.Message);
+        }
+    }
+
+    private void ShowError(string msg)
+    {
+        message = msg;
+        isError = true;
+    }
+
+    private void ShowSuccess(string msg)
+    {
+        message = msg;
+        isError = false;
+    }
+
+    private void ToggleCurrentPassword()
+    {
+        if (currentPasswordType == "password")
+        {
+            currentPasswordType = "text";
+            currentPasswordIcon = "bi-eye";
+        }
+        else
+        {
+            currentPasswordType = "password";
+            currentPasswordIcon = "bi-eye-slash";
+        }
+    }
+
+    private void ToggleNewPassword()
+    {
+        if (newPasswordType == "password")
+        {
+            newPasswordType = "text";
+            newPasswordIcon = "bi-eye";
+        }
+        else
+        {
+            newPasswordType = "password";
+            newPasswordIcon = "bi-eye-slash";
+        }
+    }
+
+    private void ToggleConfirmPassword()
+    {
+        if (confirmPasswordType == "password")
+        {
+            confirmPasswordType = "text";
+            confirmPasswordIcon = "bi-eye";
+        }
+        else
+        {
+            confirmPasswordType = "password";
+            confirmPasswordIcon = "bi-eye-slash";
+        }
+    }
+
+    private void Logout()
+    {
+        UserSession.Logout();
+        Nav.NavigateTo("/login");
+    }
+}

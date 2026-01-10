@@ -1,0 +1,29 @@
+/* Navbar Toggler (Hamburger) Customization */
+.navbar-toggler {
+  background-color: transparent;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.navbar-toggler:focus {
+  box-shadow: none;
+}
+
+/* 
+   Override Blazor's default active link style.
+   The default template adds a background color to .nav-link.active
+   We want to remove that "box" look and just use text styling.
+*/
+::deep .nav-link {
+  transition: color 0.15s ease-in-out, background-color 0.15s ease-in-out;
+}
+
+::deep .nav-link.active {
+  background-color: transparent !important; /* Removes the "box" */
+  color: #0d6efd !important; /* Primary Blue active text */
+  font-weight: 700 !important; /* Bold active text */
+}
+
+/* Hover effect */
+::deep .nav-link:hover {
+  color: #0a58ca !important;
+}

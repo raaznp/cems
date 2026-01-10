@@ -1,0 +1,245 @@
+@page "/register"
+@rendermode InteractiveServer
+
+<PageTitle>Register | Community Event System</PageTitle>
+
+<div class="d-flex align-items-center justify-content-center min-vh-100 bg-light" style="background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);">
+    <div class="container py-5">
+        <div class="row justify-content-center">
+            <div class="col-md-6 col-lg-5">
+                <div class="card border-0 shadow-lg rounded-4 overflow-hidden">
+                    <div class="card-header bg-success text-white text-center py-4">
+                        <i class="bi bi-person-plus-fill display-4 mb-2"></i>
+                        <h3 class="fw-bold mb-0">Join Us</h3>
+                        <p class="mb-0 opacity-75">Create your free account</p>
+                    </div>
+                    <div class="card-body p-4 p-md-5">
+                        @if (submitted)
+                        {
+                             <div class="text-center">
+                                <i class="bi bi-check-circle-fill text-success display-1 mb-3"></i>
+                                <h4 class="fw-bold">Account Created!</h4>
+                                <p class="text-secondary mb-4">Welcome to the community, @firstName!</p>
+                                <a href="login" class="btn btn-outline-primary w-100 rounded-pill">Proceed to Login</a>
+                            </div>
+                        }
+                        else
+                        {
+                            @if (!string.IsNullOrEmpty(errorMessage))
+                            {
+                                <div class="alert alert-danger mb-4 rounded-3 small fw-bold" role="alert">
+                                    <i class="bi bi-exclamation-circle-fill me-2"></i> @errorMessage
+                                </div>
+                            }
+
+                            <div class="row g-3 mb-3">
+                                <div class="col-6">
+                                    <label class="form-label fw-bold text-secondary small">FIRST NAME</label>
+                                    <input type="text" class="form-control form-control-lg fs-6 bg-light-subtle py-3" placeholder="John" @bind="firstName">
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label fw-bold text-secondary small">LAST NAME</label>
+                                    <input type="text" class="form-control form-control-lg fs-6 bg-light-subtle py-3" placeholder="Doe" @bind="lastName">
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label fw-bold text-secondary small">EMAIL ADDRESS</label>
+                                <input type="email" class="form-control form-control-lg fs-6 bg-light-subtle py-3" placeholder="name@example.com" @bind="email">
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label fw-bold text-secondary small">PASSWORD</label>
+                                <div class="position-relative">
+                                    <input type="@inputType" class="form-control form-control-lg fs-6 bg-light-subtle py-3" placeholder="Create a password" style="padding-right: 40px;" @bind="password">
+                                    <span class="position-absolute top-50 end-0 translate-middle-y me-3 cursor-pointer text-muted opacity-75 hover-primary" @onclick="TogglePassword">
+                                        <i class="bi @iconClass fs-5"></i>
+                                    </span>
+                                </div>
+                                <div class="form-text text-muted small mt-1 ms-1">
+                                    <i class="bi bi-info-circle me-1"></i> Minimum 8 characters
+                                </div>
+                            </div>
+
+                            <div class="mb-4">
+                                <label class="form-label fw-bold text-secondary small">CONFIRM PASSWORD</label>
+                                <div class="position-relative">
+                                    <input type="@confirmInputType" class="form-control form-control-lg fs-6 bg-light-subtle py-3" placeholder="Repeat password" style="padding-right: 40px;" @bind="confirmPassword">
+                                    <span class="position-absolute top-50 end-0 translate-middle-y me-3 cursor-pointer text-muted opacity-75 hover-primary" @onclick="ToggleConfirmPassword">
+                                        <i class="bi @confirmIconClass fs-5"></i>
+                                    </span>
+                                </div>
+                            </div>
+                            
+                            <button class="btn btn-success w-100 btn-lg rounded-pill fw-bold shadow-sm mb-4 hover-up" @onclick="CreateAccount">Create Account</button>
+                            
+                            <div class="text-center">
+                                <span class="text-muted">Already a member?</span>
+                                <a href="login" class="fw-bold text-decoration-none ms-1">Sign In</a>
+                            </div>
+                        }
+                    </div>
+                </div>
+                 <div class="text-center mt-4">
+                    <a href="/" class="text-muted text-decoration-none small"><i class="bi bi-arrow-left me-1"></i> Back to Home</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .custom-input:focus {
+        box-shadow: none;
+        background-color: #fff !important;
+        border-color: #198754;
+    }
+    .hover-up:hover {
+        transform: translateY(-2px);
+    }
+    .cursor-pointer {
+        cursor: pointer;
+    }
+    .hover-primary:hover {
+        color: #198754 !important; /* Green for register */
+        opacity: 1 !important;
+    }
+</style>
+
+@using CommunityEventSystem.Services
+@using CommunityEventSystem.Data
+@using CommunityEventSystem.Models
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Microsoft.EntityFrameworkCore
+@inject UserSession UserSession
+@inject NavigationManager Nav
+@inject LinkGenerator LinkGenerator
+@inject ProtectedLocalStorage ProtectedLocalStore
+@inject AppDbContext DbContext
+
+@code {
+    private string firstName = "";
+    private string lastName = "";
+    private string email = "";
+    private string password = "";
+    private string confirmPassword = "";
+    private string errorMessage = "";
+    private bool submitted = false; 
+
+    private string inputType = "password";
+    private string iconClass = "bi-eye-slash";
+
+    private string confirmInputType = "password";
+    private string confirmIconClass = "bi-eye-slash";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            if (UserSession.IsLoggedIn)
+            {
+                RedirectUser();
+                return;
+            }
+            try
+            {
+                var result = await ProtectedLocalStore.GetAsync<string>("userId");
+                if (result.Success && !string.IsNullOrEmpty(result.Value))
+                {
+                    var user = await DbContext.People.FindAsync(result.Value);
+                    if (user != null)
+                    {
+                        UserSession.Login(user);
+                        RedirectUser();
+                    }
+                }
+            } catch {}
+        }
+    }
+
+    private void RedirectUser()
+    {
+        if (UserSession.IsAdmin) Nav.NavigateTo("/admin");
+        else Nav.NavigateTo("/");
+    }
+
+    private void TogglePassword()
+    {
+        if (inputType == "password")
+        {
+            inputType = "text";
+            iconClass = "bi-eye";
+        }
+        else
+        {
+            inputType = "password";
+            iconClass = "bi-eye-slash";
+        }
+    }
+
+    private void ToggleConfirmPassword()
+    {
+        if (confirmInputType == "password")
+        {
+            confirmInputType = "text";
+            confirmIconClass = "bi-eye";
+        }
+        else
+        {
+            confirmInputType = "password";
+            confirmIconClass = "bi-eye-slash";
+        }
+    }
+
+    private async Task CreateAccount()
+    {
+        errorMessage = "";
+
+        if (string.IsNullOrWhiteSpace(firstName) || string.IsNullOrWhiteSpace(lastName) || string.IsNullOrWhiteSpace(email))
+        {
+            errorMessage = "Please fill in all fields.";
+            return;
+        }
+
+        if (password.Length < 8)
+        {
+            errorMessage = "Password must be at least 8 characters long.";
+            return;
+        }
+
+        if (password != confirmPassword)
+        {
+            errorMessage = "Passwords do not match.";
+            return;
+        }
+
+        // Check if email exists
+        var existingUser = await DbContext.People.FirstOrDefaultAsync(p => p.Email == email);
+        if (existingUser != null)
+        {
+            errorMessage = "Email is already registered.";
+            return;
+        }
+
+        try
+        {
+            var newParticipant = new Participant
+            {
+                Name = $"{firstName} {lastName}",
+                Email = email,
+                Password = password,
+                IsVerified = true // Auto-verify since we have no mailer
+            };
+
+            DbContext.Participants.Add(newParticipant);
+            await DbContext.SaveChangesAsync();
+
+            submitted = true;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "An error occurred while creating your account. Please try again.";
+            Console.WriteLine(ex.Message);
+        }
+    }
+}

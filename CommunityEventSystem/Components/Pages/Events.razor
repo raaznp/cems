@@ -1,0 +1,289 @@
+@page "/events"
+@using CommunityEventSystem.Models
+@using CommunityEventSystem.Services
+@using CommunityEventSystem.Data
+@using Microsoft.EntityFrameworkCore
+@inject IEventService EventService
+@inject AppDbContext DbContext
+@inject NavigationManager Navigation
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+
+<PageTitle>Events | Community Event System</PageTitle>
+
+<!-- Events Hero -->
+<div class="bg-dark text-white py-5 mb-5 shadow-sm" style="background: linear-gradient(rgba(0,0,0,0.7), rgba(0,0,0,0.7)), url('images/hero-events.png'); background-size: cover; background-position: center;">
+    <div class="container text-center">
+        <h1 class="fw-bold display-4 mb-3">Discover Events</h1>
+        <p class="lead text-white-50 opacity-75">Join workshops, meetups, and conferences in your community.</p>
+    </div>
+</div>
+
+<div class="container mb-5">
+    <div class="row">
+        <!-- Sidebar Filters -->
+        <div class="col-lg-3 mb-4">
+            <div class="card border-0 shadow-sm sticky-top" style="top: 20px; z-index: 100;">
+                <div class="card-header bg-white fw-bold py-3 border-bottom-0">
+                    <i class="bi bi-sliders me-2"></i> Filter Events
+                </div>
+                <div class="card-body">
+                    <!-- Date Filter -->
+                    <div class="mb-4">
+                        <label class="form-label small fw-bold text-uppercase text-muted">Date Range</label>
+                        <input type="date" class="form-control mb-2" @bind="StartDate" @bind:after="ApplyFilters" />
+                        <input type="date" class="form-control" @bind="EndDate" @bind:after="ApplyFilters" />
+                    </div>
+
+                    <!-- Category Filter -->
+                    <div class="mb-4">
+                        <label class="form-label small fw-bold text-uppercase text-muted">Category</label>
+                        <select class="form-select" @bind="SelectedCategory" @bind:after="ApplyFilters">
+                            <option value="">All Categories</option>
+                            @foreach (var cat in Categories)
+                            {
+                                <option value="@cat.Name">@cat.Name</option>
+                            }
+                        </select>
+                    </div>
+
+                     <!-- Venue Filter -->
+                    <div class="mb-4">
+                        <label class="form-label small fw-bold text-uppercase text-muted">Venue</label>
+                        <select class="form-select" @bind="SelectedVenueId" @bind:after="ApplyFilters">
+                            <option value="">All Venues</option>
+                            @foreach (var venue in Venues)
+                            {
+                                <option value="@venue.Id">@venue.Name</option>
+                            }
+                        </select>
+                    </div>
+
+                     <!-- Activity Filter -->
+                    <div class="mb-4">
+                        <label class="form-label small fw-bold text-uppercase text-muted">Activity Type</label>
+                         <select class="form-select" @bind="SelectedActivity" @bind:after="ApplyFilters">
+                            <option value="">All Activities</option>
+                            @foreach (var act in RawActivities.Select(a => a.Name).Distinct())
+                            {
+                                <option value="@act">@act</option>
+                            }
+                        </select>
+                    </div>
+
+                    <button class="btn btn-outline-secondary w-100" @onclick="ClearFilters">
+                        Clear Filters
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="col-lg-9">
+            <!-- Search & Sort -->
+            <div class="d-flex flex-column flex-md-row justify-content-between align-items-center mb-4 gap-3">
+                 <div class="input-group input-group-lg shadow-sm w-100">
+                     <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                    <input type="text" class="form-control border-start-0 ps-0" @bind="SearchQuery" @bind:event="oninput" @bind:after="ApplyFilters" placeholder="Search title, category, venue..." style="border-right: none;" />
+                </div>
+                <button class="btn btn-light text-nowrap shadow-sm border" @onclick="SortByDate">
+                    <i class="bi @(IsDescending ? "bi-sort-up" : "bi-sort-down") me-1"></i> @(IsDescending ? "Newest First" : "Oldest First")
+                </button>
+            </div>
+
+            <!-- Results -->
+             @if (FilteredEvents == null)
+            {
+                 <div class="text-center py-5">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                </div>
+            }
+            else if (FilteredEvents.Count == 0)
+            {
+                <div class="text-center py-5 bg-light rounded-3">
+                    <i class="bi bi-search fs-1 text-muted mb-3 d-block"></i>
+                    <h3 class="text-muted">No events found.</h3>
+                    <p class="text-muted">Try adjusting your filters or search terms.</p>
+                    <button class="btn btn-primary mt-2" @onclick="ClearFilters">View All Events</button>
+                </div>
+            }
+            else
+            {
+                <div class="row g-4">
+                    @foreach (var evt in FilteredEvents)
+                    {
+                        <div class="col-md-6">
+                            <div class="card h-100 border-0 shadow-sm hover-shadow transition-all">
+                                <div class="position-relative">
+                                     <img src="@(string.IsNullOrEmpty(evt.ImageUrl) ? "https://placehold.co/600x400/e9ecef/6c757d?text=Event" : evt.ImageUrl)" 
+                                          class="card-img-top object-fit-cover" 
+                                          alt="@evt.Title" 
+                                          style="height: 200px;"
+                                          onerror="this.src='https://placehold.co/600x400/e9ecef/6c757d?text=Event';" >
+                                     
+                                     <div class="position-absolute top-0 end-0 m-3 bg-white px-3 py-1 rounded-pill shadow-sm fw-bold text-primary small">
+                                         @evt.Category
+                                     </div>
+                                </div>
+                                <div class="card-body p-4 d-flex flex-column">
+                                    <div class="d-flex text-muted small mb-2">
+                                        <span class="me-3"><i class="bi bi-calendar3 me-1"></i> @evt.StartDate.ToString("MMM dd") - @evt.EndDate.ToString("MMM dd, yyyy")</span>
+                                        <span><i class="bi bi-clock me-1"></i> @evt.StartDate.ToShortTimeString()</span>
+                                    </div>
+                                    
+                                    <h5 class="card-title fw-bold text-dark mb-2">@evt.Title</h5>
+                                    <p class="card-text text-secondary mb-3 small line-clamp-3 flex-grow-1">@evt.Description</p>
+                                    
+                                     <!-- Tags -->
+                                    <div class="mb-3">
+                                        @foreach(var act in evt.Activities.Take(3))
+                                        {
+                                            <span class="badge bg-light text-secondary border me-1 fw-normal">@act.Name</span>
+                                        }
+                                        @if(evt.Activities.Count > 3)
+                                        {
+                                            <span class="badge bg-light text-secondary border fw-normal">+@(evt.Activities.Count - 3)</span>
+                                        }
+                                    </div>
+
+                                    <div class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top">
+                                         <small class="text-muted text-truncate" style="max-width: 60%">
+                                             <i class="bi bi-geo-alt-fill me-1 text-danger"></i> 
+                                             @GetVenueNames(evt)
+                                         </small>
+                                        <a href="/events/@evt.Id" class="btn btn-outline-primary btn-sm rounded-pill px-4">View Details</a>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<style>
+    .hover-shadow:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 1rem 3rem rgba(0,0,0,.175)!important;
+    }
+    .transition-all {
+        transition: all 0.3s ease;
+    }
+    .line-clamp-3 {
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+</style>
+
+@code {
+    private List<Event> AllEvents = new();
+    private List<Event> FilteredEvents = new();
+    
+    // Filter Data
+    private List<Venue> Venues = new();
+    private List<Category> Categories = new();
+    private List<Activity> RawActivities = new();
+
+    // Filter States
+    private string SearchQuery = "";
+    private DateTime? StartDate;
+    private DateTime? EndDate;
+    private string SelectedCategory = "";
+    private string SelectedVenueId = "";
+    private string SelectedActivity = "";
+    private bool IsDescending = false;
+
+    protected override void OnInitialized()
+    {
+        // Fetch all filter data
+        Venues = DbContext.Venues.ToList();
+        Categories = DbContext.Categories.ToList();
+        
+        // Fetch All Events with relations
+        AllEvents = EventService.GetAllEvents(); 
+        
+        // Flatten activities for filter list
+        RawActivities = AllEvents.SelectMany(e => e.Activities).DistinctBy(a => a.Name).ToList();
+
+        ApplyFilters();
+    }
+
+    private void ApplyFilters()
+    {
+        var temp = AllEvents.AsEnumerable();
+
+        // 1. Date Range
+        if (StartDate.HasValue)
+        {
+            temp = temp.Where(e => e.StartDate.Date >= StartDate.Value.Date);
+        }
+        if (EndDate.HasValue)
+        {
+            temp = temp.Where(e => e.StartDate.Date <= EndDate.Value.Date);
+        }
+
+        // 2. Category
+        if (!string.IsNullOrEmpty(SelectedCategory))
+        {
+            temp = temp.Where(e => e.Category == SelectedCategory);
+        }
+
+        // 3. Venue
+        if (!string.IsNullOrEmpty(SelectedVenueId))
+        {
+            temp = temp.Where(e => e.VenueIds.Contains(SelectedVenueId));
+        }
+
+        // 4. Activity
+        if (!string.IsNullOrEmpty(SelectedActivity))
+        {
+            temp = temp.Where(e => e.Activities.Any(a => a.Name == SelectedActivity));
+        }
+
+        // 5. Search (Weighted) - Only if query exists
+        if (!string.IsNullOrWhiteSpace(SearchQuery))
+        {
+            // Use the updated Algorithm which takes Venues for lookup
+            temp = EventAlgorithms.SearchEvents(temp.ToList(), SearchQuery, Venues);
+        }
+        else 
+        {
+            // If no search, default sort by Date
+            // temp = temp.OrderBy(e => e.Date); 
+            // Better to use the algo sort for consistency if needed, but Linq is fine here.
+            temp = EventAlgorithms.SortEventsByDate(temp.ToList(), IsDescending);
+        }
+
+        FilteredEvents = temp.ToList();
+    }
+
+    private void SortByDate()
+    {
+        IsDescending = !IsDescending;
+        FilteredEvents = EventAlgorithms.SortEventsByDate(FilteredEvents, IsDescending);
+    }
+
+    private void ClearFilters()
+    {
+        SearchQuery = "";
+        StartDate = null;
+        EndDate = null;
+        SelectedCategory = "";
+        SelectedVenueId = "";
+        SelectedActivity = "";
+        ApplyFilters();
+    }
+
+    private string GetVenueNames(Event evt)
+    {
+        if (!evt.VenueIds.Any()) return "No Venue";
+        
+        var names = Venues.Where(v => evt.VenueIds.Contains(v.Id)).Select(v => v.Name);
+        return string.Join(", ", names);
+    }
+}

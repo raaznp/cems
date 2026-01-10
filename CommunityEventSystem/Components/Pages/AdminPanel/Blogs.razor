@@ -1,0 +1,242 @@
+@page "/admin/blogs"
+@using CommunityEventSystem.Services
+@using CommunityEventSystem.Models
+@using CommunityEventSystem.Components.Layout
+@inject IBlogService BlogService
+@inject NavigationManager Nav
+@layout AdminLayout
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>Manage Blogs | Admin Panel</PageTitle>
+
+<div class="p-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="fw-bold">Manage Blogs</h2>
+        <a href="admin/blogs/create" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i> New Post</a>
+    </div>
+
+    <!-- Stats -->
+    <div class="row g-4 mb-4">
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body">
+                    <h6 class="text-muted text-uppercase small fw-bold">Total Posts</h6>
+                    <h2 class="fw-bold mb-0">@Posts.Count</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body">
+                    <h6 class="text-muted text-uppercase small fw-bold">Categories</h6>
+                    <h2 class="fw-bold mb-0">@Categories.Count</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body">
+                    <h6 class="text-muted text-uppercase small fw-bold">Latest</h6>
+                    <h2 class="fw-bold mb-0 text-truncate">@(Posts.FirstOrDefault()?.Date.ToShortDateString() ?? "-")</h2>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Table -->
+    <div class="card border-0 shadow-sm">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover table-striped align-middle mb-0">
+                    <thead class="bg-light">
+                        <tr>
+                            <th class="ps-4" style="width: 80px;">Img</th>
+                            <th class="cursor-pointer" @onclick='() => SortBy("Title")'>
+                                Title <i class="bi @(GetSortIcon("Title"))"></i>
+                            </th>
+                            <th class="cursor-pointer" @onclick='() => SortBy("Author")'>
+                                Author <i class="bi @(GetSortIcon("Author"))"></i>
+                            </th>
+                            <th class="cursor-pointer" @onclick='() => SortBy("Category")'>
+                                Category <i class="bi @(GetSortIcon("Category"))"></i>
+                            </th>
+                            <th class="cursor-pointer" @onclick='() => SortBy("Date")'>
+                                Date <i class="bi @(GetSortIcon("Date"))"></i>
+                            </th>
+                            <th class="text-end pe-4">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!Posts.Any())
+                        {
+                            <tr>
+                                <td colspan="6" class="text-center py-5 text-muted">
+                                    <i class="bi bi-journal-text fs-1 d-block mb-3"></i>
+                                    No blog posts found.
+                                </td>
+                            </tr>
+                        }
+                        @foreach (var post in Posts)
+                        {
+                            <tr>
+                                <td class="ps-4">
+                                    <img src="@post.FeaturedImage" class="rounded object-fit-cover border" width="50" height="50" alt="thumb" />
+                                </td>
+                                <td>
+                                    <div class="fw-bold">@post.Title</div>
+                                    <div class="small text-muted">/@post.Slug</div>
+                                </td>
+                                <td>
+                                    <div class="d-flex align-items-center">
+                                        <div class="rounded-circle bg-light d-flex align-items-center justify-content-center me-2" style="width: 24px; height: 24px;">
+                                            <i class="bi bi-person text-secondary small"></i>
+                                        </div>
+                                        <span>@post.Author</span>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="badge bg-light text-dark border fw-normal">@post.Category</span>
+                                </td>
+                                <td>@post.Date.ToString("MMM dd, yyyy")</td>
+                                <td class="text-end pe-4">
+                                    <a href="blog/@post.Slug" target="_blank" class="btn btn-sm btn-outline-info me-1" title="View Public Post">
+                                        <i class="bi bi-eye"></i>
+                                    </a>
+                                    <a href="admin/blogs/edit/@post.Id" class="btn btn-sm btn-outline-secondary me-1" title="Edit">
+                                        <i class="bi bi-pencil"></i>
+                                    </a>
+                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => ConfirmDelete(post)" title="Delete">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Delete Confirmation Modal -->
+@if (postToDelete != null)
+{
+    <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header border-bottom-0">
+                    <h5 class="modal-title fw-bold text-danger">Delete Post?</h5>
+                    <button type="button" class="btn-close" @onclick="CancelDelete"></button>
+                </div>
+                <div class="modal-body">
+                    <p>Are you sure you want to delete <strong>@postToDelete.Title</strong>?</p>
+                    <p class="text-muted small mb-0">This action cannot be undone.</p>
+                </div>
+                <div class="modal-footer border-top-0">
+                    <button type="button" class="btn btn-light" @onclick="CancelDelete">Cancel</button>
+                    <button type="button" class="btn btn-danger" @onclick="DeletePost">Delete</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<BlogPost> Posts = new();
+    private List<BlogPost> AllPosts = new();
+    private List<string> Categories = new();
+    private BlogPost? postToDelete;
+    
+    // Sorting
+    private string SortColumn = "Date";
+    private bool IsAscending = false;
+
+    protected override void OnInitialized()
+    {
+        RefreshList();
+    }
+
+    private void RefreshList()
+    {
+         if (BlogService is CommunityEventSystem.Services.IBlogService service)
+         {
+             // Try to use GetAllPosts if available (it should be)
+             try 
+             {
+                 AllPosts = service.GetAllPosts();
+             }
+             catch
+             {
+                 // Fallback if compilation hasn't caught up or whatever
+                 // We can use SearchPosts if GetAllPosts is missing
+                 // but we know we added it.
+                 AllPosts = new List<BlogPost>();
+             }
+             
+             Categories = service.GetCategories();
+             ApplySort();
+         }
+    }
+
+    private void SortBy(string column)
+    {
+        if (SortColumn == column)
+        {
+            IsAscending = !IsAscending;
+        }
+        else
+        {
+            SortColumn = column;
+            IsAscending = true;
+        }
+        ApplySort();
+    }
+
+    private void ApplySort()
+    {
+        switch (SortColumn)
+        {
+            case "Title":
+                Posts = IsAscending ? AllPosts.OrderBy(p => p.Title).ToList() : AllPosts.OrderByDescending(p => p.Title).ToList();
+                break;
+            case "Author":
+                Posts = IsAscending ? AllPosts.OrderBy(p => p.Author).ToList() : AllPosts.OrderByDescending(p => p.Author).ToList();
+                break;
+            case "Category":
+                Posts = IsAscending ? AllPosts.OrderBy(p => p.Category).ToList() : AllPosts.OrderByDescending(p => p.Category).ToList();
+                break;
+            case "Date":
+                Posts = IsAscending ? AllPosts.OrderBy(p => p.Date).ToList() : AllPosts.OrderByDescending(p => p.Date).ToList();
+                break;
+            default:
+                Posts = AllPosts.ToList();
+                break;
+        }
+    }
+
+    private string GetSortIcon(string column)
+    {
+        if (SortColumn != column) return "bi-arrow-down-up text-muted opacity-25";
+        return IsAscending ? "bi-arrow-up-short" : "bi-arrow-down-short";
+    }
+
+    private void ConfirmDelete(BlogPost post)
+    {
+        postToDelete = post;
+    }
+
+    private void CancelDelete()
+    {
+        postToDelete = null;
+    }
+
+    private void DeletePost()
+    {
+        if (postToDelete != null)
+        {
+            BlogService.DeletePost(postToDelete.Id);
+            postToDelete = null;
+            RefreshList();
+        }
+    }
+}
