@@ -36,3 +36,15 @@ The project includes **27 Tests** covering:
 - **Validation**: Model constraints (Email, Required).
 - **Authentication**: UserSession logic.
 - **Dashboard**: Aggregation and counting logic.
+
+## Demo Credentials
+
+### Admin Login
+
+- **Email**: `admin@community.com`
+- **Password**: `admin`
+
+### Participant Login
+
+- **Email**: `user@community.com`
+- **Password**: `123456789`
